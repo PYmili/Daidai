@@ -2,6 +2,7 @@
 
 - 日期：2026-11-29
 - 结果：通过（0 blocker；1 条非阻断 WARN）
+- 推送：`main` → `origin/main`，commit `0264ef6`
 - 计划：`docs/plans/2026-11-29-init-dev-environment.md`
 - 设计：`docs/design/daidai-ui-direction.md`
 - 规范：`docs/CONVENTIONS.md`

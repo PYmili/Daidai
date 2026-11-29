@@ -2,7 +2,7 @@
 
 - 日期：2026-11-29
 - 分支：`main`（仓库首次初始化，直接在 main 建立基线）
-- 状态：已验收（2026-11-29），推送结果见验收报告
+- 状态：已验收（2026-11-29），已推送 `origin/main`（`0264ef6`）
 - 关联设计：`docs/design/daidai-ui-direction.md`
 - 关联规范：`docs/CONVENTIONS.md`
 - 关联验收：`docs/reports/2026-11-29-init-acceptance.md`
@@ -63,7 +63,7 @@
 - [x] 选中数量、下载大小、占用大小均由目录数据计算且互相一致。
 - [x] 键盘可完成勾选与打开弹窗；焦点可见；图标按钮有可访问名称。
 - [x] `docs/CONVENTIONS.md` 能指导后续 IPC/组件/测试开发。
-- [ ] `origin/main` 包含初始提交，GitHub Actions 配置存在。
+- [x] `origin/main` 包含初始提交，GitHub Actions 配置存在。
 
 ## 风险与回滚
 
