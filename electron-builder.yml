@@ -5,8 +5,8 @@ directories:
 files:
   - '!**/.vscode/*'
   - '!src/**/*'
-  - '!electron.vite.config.{js,ts,mjs,cjs}'
-  - '!vitest.config.{js,ts,mjs,cjs}'
+  - '!electron.vite.config.{js,ts,mjs,cjs,mts,cts}'
+  - '!vitest.config.{js,ts,mjs,cjs,mts,cts}'
   - '!components.json'
   - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,.gitattributes,CHANGELOG.md,README.md,CLAUDE.md}'
   - '!{.env,.env.*,.npmrc,pnpm-lock.yaml,pnpm-workspace.yaml}'
