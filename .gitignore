@@ -4,3 +4,12 @@ out
 .DS_Store
 .eslintcache
 *.log*
+coverage
+.taste-skill
+test-results
+playwright-report
+*.tsbuildinfo
+
+.env
+.env.*
+!.env.example

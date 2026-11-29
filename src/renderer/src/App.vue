@@ -1,26 +1,42 @@
 <script setup lang="ts">
-import Versions from './components/Versions.vue'
+import { ref } from 'vue'
+import { RouterView } from 'vue-router'
+import { Menu } from 'lucide-vue-next'
+import AppMark from '@/components/layout/AppMark.vue'
+import AppSidebar from '@/components/layout/AppSidebar.vue'
+import MobileNav from '@/components/layout/MobileNav.vue'
 
-const ipcHandle = (): void => window.electron.ipcRenderer.send('ping')
+const mobileNavOpen = ref(false)
 </script>
 
 <template>
-  <img alt="logo" class="logo" src="./assets/electron.svg" />
-  <div class="creator">Powered by electron-vite</div>
-  <div class="text">
-    Build an Electron app with
-    <span class="vue">Vue</span>
-    and
-    <span class="ts">TypeScript</span>
-  </div>
-  <p class="tip">Please try pressing <code>F12</code> to open the devTool</p>
-  <div class="actions">
-    <div class="action">
-      <a href="https://electron-vite.org/" target="_blank" rel="noreferrer">Documentation</a>
+  <div class="flex h-dvh overflow-hidden bg-ground text-ink">
+    <AppSidebar class="hidden lg:flex" />
+
+    <div class="flex min-w-0 flex-1 flex-col">
+      <header
+        class="flex h-14 shrink-0 items-center justify-between border-b border-border-soft px-4 lg:hidden"
+      >
+        <div class="flex items-center gap-2.5">
+          <AppMark :size="24" class="text-accent" />
+          <span class="text-[15px] font-semibold tracking-[-0.01em]">Daidai</span>
+        </div>
+        <button
+          type="button"
+          class="flex size-10 items-center justify-center rounded-full text-muted transition-colors hover:bg-raised hover:text-ink"
+          aria-label="打开导航"
+          :aria-expanded="mobileNavOpen"
+          @click="mobileNavOpen = true"
+        >
+          <Menu class="size-5" aria-hidden="true" />
+        </button>
+      </header>
+
+      <main class="min-h-0 flex-1 overflow-y-auto">
+        <RouterView />
+      </main>
     </div>
-    <div class="action">
-      <a target="_blank" rel="noreferrer" @click="ipcHandle">Send IPC</a>
-    </div>
+
+    <MobileNav v-model:open="mobileNavOpen" />
   </div>
-  <Versions />
 </template>
