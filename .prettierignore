@@ -2,6 +2,7 @@ out
 dist
 coverage
 .taste-skill
+.env.git.local
 pnpm-lock.yaml
 LICENSE.md
 tsconfig.json

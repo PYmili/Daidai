@@ -13,3 +13,6 @@ playwright-report
 .env
 .env.*
 !.env.example
+
+# Local Git credentials (contains a secret; never commit)
+.env.git.local
