@@ -2,7 +2,8 @@ out
 dist
 coverage
 .taste-skill
-.env.git.local
+.env.local
+scripts/github/git-askpass.sh
 pnpm-lock.yaml
 LICENSE.md
 tsconfig.json

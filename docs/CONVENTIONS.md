@@ -98,11 +98,11 @@ docs/plans|design|reports 计划、设计、验收报告
 - 提交信息用 Conventional Commits + 中文描述：`feat: 增加镜像源设置页`、`fix: 修正下载体积汇总`、`chore: 初始化工程`。
 - 一个提交只做一件事；格式化与业务改动分开。
 - 不提交 `.env`、Token、证书、日志、`out/`、`dist/`、`coverage/`、`.taste-skill/`。
-- 本地 Git 凭据集中在项目根目录 `.env.git.local`（含 Token 与 askpass，已 gitignore）。不得提交、不得用 `git add -f`、不得在日志/输出中打印内容。推送时：
+- 本地 Git 凭据拆成两个已 gitignore 的文件：`.env.local` 存 `GITHUB_TOKEN`，`scripts/github/git-askpass.sh` 读取它并作为 askpass。不得提交、不得用 `git add -f`、不得在日志/输出中打印内容。推送时：
   ```bash
-  DAIDAI_GIT_ASKPASS=1 GIT_ASKPASS="$PWD/.env.git.local" git push origin main
+  GIT_ASKPASS="$PWD/scripts/github/git-askpass.sh" GIT_TERMINAL_PROMPT=0 git push origin main
   ```
-  该文件不是纯 dotenv，不会被 Vite 自动加载。更稳妥的长期做法仍是仓库外凭据目录；迁移前保持文件仅当前用户可访问。
+  `.env.local` 会被 Vite 加载，但只有 `VITE_` 前缀变量会暴露给渲染器；不要给 Token 加 `VITE_` 前缀。更稳妥的长期做法仍是仓库外凭据目录；迁移前保持 `.env.local` 仅当前用户可访问。
 
 ## 9. Windows 专项
 

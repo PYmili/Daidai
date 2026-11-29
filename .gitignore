@@ -15,4 +15,5 @@ playwright-report
 !.env.example
 
 # Local Git credentials (contains a secret; never commit)
-.env.git.local
+.env.local
+scripts/github/git-askpass.sh

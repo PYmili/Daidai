@@ -46,7 +46,7 @@ CI：`.github/workflows/ci.yml` 在 Windows 上跑 typecheck、lint、test、bui
 - **UI 方向**：`data-terminal`（见 `docs/design/daidai-ui-direction.md`）。颜色/字体/圆角只在 `src/renderer/src/assets/main.css` 定义；强调色只用于 1px 选中线/焦点环；禁止渐变、发光、玻璃拟态、图标彩色底块、KPI 迷你折线；版本号/体积/路径用等宽，正文不用等宽；桌面工具仍需在 1440/768/390 下无横向滚动。
 - **示例数据**：界面中“已安装”状态、版本、体积均为示例；接入真实探测后整体替换 `catalog.ts`，不要把示例结果与真实结果混用。
 - **Windows only**：只维护 Windows x64 + NSIS；不要擅自恢复 macOS/Linux 打包配置或脚本。
-- **Git 凭据**：项目根目录 `.env.git.local` 存有 Token + askpass，已 gitignore。不要读取、打印、提交或用 `git add -f` 添加它；推送用 `DAIDAI_GIT_ASKPASS=1 GIT_ASKPASS="$PWD/.env.git.local" git push origin main`。
+- **Git 凭据**：`.env.local` 存 `GITHUB_TOKEN`，`scripts/github/git-askpass.sh` 读取它并作为 askpass，两者都已 gitignore。不要读取、打印、提交或用 `git add -f` 添加它们；推送用 `GIT_ASKPASS="$PWD/scripts/github/git-askpass.sh" GIT_TERMINAL_PROMPT=0 git push origin main`。不要给 Token 加 `VITE_` 前缀（会暴露给渲染器）。
 - **打包标识**：appId `com.pymili.daidai`，productName `Daidai`，可执行名 `Daidai`；自动更新尚未接线。
 - **shadcn-vue CLI 不适配本项目**：它不识别 `electron.vite.config.ts`，组件按最小集手工维护在 `components/ui/`，不要为了 CLI 改真实构建配置。
 - 设计检查脚本产物写在 `.taste-skill/`（已 gitignore）；验收截图在 `docs/reports/assets/`。
