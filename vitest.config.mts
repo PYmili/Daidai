@@ -7,7 +7,8 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src/renderer/src', import.meta.url)),
-      '@renderer': fileURLToPath(new URL('./src/renderer/src', import.meta.url))
+      '@renderer': fileURLToPath(new URL('./src/renderer/src', import.meta.url)),
+      '@shared': fileURLToPath(new URL('./src/shared', import.meta.url))
     }
   },
   test: {

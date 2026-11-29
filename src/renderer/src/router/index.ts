@@ -1,6 +1,7 @@
 import { createRouter, createWebHashHistory, type RouteRecordRaw } from 'vue-router'
 import EnvironmentView from '@/views/EnvironmentView.vue'
 import PlaceholderView from '@/views/PlaceholderView.vue'
+import SettingsView from '@/views/SettingsView.vue'
 
 export interface PageMeta {
   readonly title: string
@@ -56,10 +57,10 @@ const routes: readonly RouteRecordRaw[] = [
   {
     path: '/settings',
     name: 'settings',
-    component: PlaceholderView,
+    component: SettingsView,
     meta: {
       title: '设置',
-      description: '应用偏好与引擎配置。'
+      description: '包管理底座、检测状态与默认选择。'
     } satisfies PageMeta
   },
   {

@@ -1,0 +1,47 @@
+import { ipcMain } from 'electron'
+import { IPC_CHANNELS } from '@shared/ipc'
+import {
+  isPackageProviderId,
+  type PackageManagersDetection,
+  type ProviderInstalledPackages
+} from '@shared/package-managers'
+import type { Result } from '@shared/result'
+import { detectPackageManagers, listInstalledPackages } from '../services/package-managers'
+import { toErrorMessage } from '../services/package-managers/command'
+
+export function registerPackageManagerIpcHandlers(): void {
+  ipcMain.handle(
+    IPC_CHANNELS.packageManagersDetect,
+    async (): Promise<Result<PackageManagersDetection>> => {
+      try {
+        return { ok: true, data: await detectPackageManagers() }
+      } catch (error) {
+        return {
+          ok: false,
+          error: { code: 'DETECTION_FAILED', message: toErrorMessage(error) }
+        }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.packageManagersListInstalled,
+    async (_event, provider: unknown): Promise<Result<ProviderInstalledPackages>> => {
+      if (!isPackageProviderId(provider)) {
+        return {
+          ok: false,
+          error: { code: 'INVALID_PROVIDER', message: '未知的包管理器。' }
+        }
+      }
+
+      try {
+        return { ok: true, data: await listInstalledPackages(provider) }
+      } catch (error) {
+        return {
+          ok: false,
+          error: { code: 'LIST_INSTALLED_FAILED', message: toErrorMessage(error) }
+        }
+      }
+    }
+  )
+}

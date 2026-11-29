@@ -1,20 +1,59 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import SoftwareRow from './SoftwareRow.vue'
+import { SOFTWARE_CATALOG, type SoftwareItem } from '@/data/catalog'
 import { useEnvironmentStore } from '@/stores/environment'
+import { usePackageManagersStore } from '@/stores/package-managers'
+import { resolvePackageProvider } from '@shared/package-resolution'
+import type { PackageResolution } from '@shared/package-managers'
 
 const store = useEnvironmentStore()
+const managerStore = usePackageManagersStore()
+
+const resolutions = computed(() => {
+  const map = new Map<string, PackageResolution>()
+
+  for (const item of SOFTWARE_CATALOG) {
+    map.set(item.id, resolvePackageProvider(item, managerStore.preference))
+  }
+
+  return map
+})
+
+function providerProps(item: SoftwareItem): {
+  providerLabel: string
+  providerRequiresElevation: boolean
+  providerUnavailable: boolean
+} {
+  const resolution = resolutions.value.get(item.id)
+
+  if (resolution === undefined || !resolution.ok) {
+    return {
+      providerLabel: '不可用',
+      providerRequiresElevation: false,
+      providerUnavailable: true
+    }
+  }
+
+  return {
+    providerLabel: resolution.provider === 'scoop' ? 'Scoop' : 'Chocolatey',
+    providerRequiresElevation: resolution.requiresElevation,
+    providerUnavailable: false
+  }
+}
 </script>
 
 <template>
   <div>
     <div
       v-if="store.groups.length > 0"
-      class="mt-4 hidden grid-cols-[18px_minmax(0,1fr)_88px_88px_84px] items-center gap-x-3 px-3 pb-1 text-[12px] text-muted md:grid"
+      class="mt-4 hidden grid-cols-[18px_minmax(0,1fr)_88px_88px_84px_84px] items-center gap-x-3 px-3 pb-1 text-[12px] text-muted md:grid"
     >
       <span aria-hidden="true"></span>
       <span>软件</span>
       <span>版本</span>
       <span class="text-right">下载</span>
+      <span>底座</span>
       <span>状态</span>
     </div>
 
@@ -62,6 +101,7 @@ const store = useEnvironmentStore()
           :key="item.id"
           :item="item"
           :selected="store.isSelected(item.id)"
+          v-bind="providerProps(item)"
           @toggle="store.toggle($event)"
         />
       </div>

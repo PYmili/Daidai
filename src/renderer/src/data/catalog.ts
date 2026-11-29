@@ -1,3 +1,5 @@
+import type { PackageProviderId, PackageRef } from '@shared/package-managers'
+
 export type SoftwareCategoryId = 'runtime' | 'toolchain' | 'editor' | 'container' | 'build'
 
 export interface SoftwareCategory {
@@ -14,11 +16,16 @@ export interface SoftwareItem {
   readonly downloadMb: number
   readonly installMb: number
   readonly installed: boolean
+  readonly packages: Partial<Record<PackageProviderId, PackageRef>>
+  readonly defaultProvider: PackageProviderId
+  readonly providerOverride?: PackageProviderId
 }
 
 /**
  * 示例目录：本轮没有接入系统探测与安装引擎。
  * 接入真实数据后，用主进程返回的软件清单替换此文件。
+ *
+ * 包名是候选映射；执行真实安装前必须用 `scoop info` / `choco info` 校验。
  */
 export const SOFTWARE_CATEGORIES: readonly SoftwareCategory[] = [
   { id: 'runtime', label: '运行时' },
@@ -37,7 +44,12 @@ export const SOFTWARE_CATALOG: readonly SoftwareItem[] = [
     version: '24.11.0 LTS',
     downloadMb: 32,
     installMb: 110,
-    installed: true
+    installed: true,
+    defaultProvider: 'scoop',
+    packages: {
+      scoop: { id: 'nodejs-lts' },
+      chocolatey: { id: 'nodejs-lts' }
+    }
   },
   {
     id: 'python',
@@ -47,7 +59,12 @@ export const SOFTWARE_CATALOG: readonly SoftwareItem[] = [
     version: '3.13.5',
     downloadMb: 28,
     installMb: 120,
-    installed: false
+    installed: false,
+    defaultProvider: 'scoop',
+    packages: {
+      scoop: { id: 'python' },
+      chocolatey: { id: 'python' }
+    }
   },
   {
     id: 'dotnet',
@@ -57,7 +74,12 @@ export const SOFTWARE_CATALOG: readonly SoftwareItem[] = [
     version: '9.0.300',
     downloadMb: 210,
     installMb: 760,
-    installed: false
+    installed: false,
+    defaultProvider: 'scoop',
+    packages: {
+      scoop: { id: 'dotnet-sdk' },
+      chocolatey: { id: 'dotnet-sdk' }
+    }
   },
   {
     id: 'git',
@@ -67,7 +89,12 @@ export const SOFTWARE_CATALOG: readonly SoftwareItem[] = [
     version: '2.50.1',
     downloadMb: 62,
     installMb: 320,
-    installed: true
+    installed: true,
+    defaultProvider: 'scoop',
+    packages: {
+      scoop: { id: 'git' },
+      chocolatey: { id: 'git' }
+    }
   },
   {
     id: 'pnpm',
@@ -77,7 +104,12 @@ export const SOFTWARE_CATALOG: readonly SoftwareItem[] = [
     version: '10.12.1',
     downloadMb: 4,
     installMb: 12,
-    installed: false
+    installed: false,
+    defaultProvider: 'scoop',
+    packages: {
+      scoop: { id: 'pnpm' },
+      chocolatey: { id: 'pnpm' }
+    }
   },
   {
     id: 'uv',
@@ -87,7 +119,12 @@ export const SOFTWARE_CATALOG: readonly SoftwareItem[] = [
     version: '0.7.19',
     downloadMb: 18,
     installMb: 32,
-    installed: false
+    installed: false,
+    defaultProvider: 'scoop',
+    packages: {
+      scoop: { id: 'uv' },
+      chocolatey: { id: 'uv' }
+    }
   },
   {
     id: 'vscode',
@@ -97,7 +134,12 @@ export const SOFTWARE_CATALOG: readonly SoftwareItem[] = [
     version: '1.103.0',
     downloadMb: 95,
     installMb: 380,
-    installed: true
+    installed: true,
+    defaultProvider: 'scoop',
+    packages: {
+      scoop: { id: 'vscode', bucket: 'extras' },
+      chocolatey: { id: 'vscode' }
+    }
   },
   {
     id: 'windows-terminal',
@@ -107,7 +149,12 @@ export const SOFTWARE_CATALOG: readonly SoftwareItem[] = [
     version: '1.22.2',
     downloadMb: 48,
     installMb: 210,
-    installed: true
+    installed: true,
+    defaultProvider: 'scoop',
+    packages: {
+      scoop: { id: 'windows-terminal', bucket: 'extras' },
+      chocolatey: { id: 'microsoft-windows-terminal' }
+    }
   },
   {
     id: 'powershell',
@@ -117,7 +164,12 @@ export const SOFTWARE_CATALOG: readonly SoftwareItem[] = [
     version: '7.5.2',
     downloadMb: 108,
     installMb: 280,
-    installed: false
+    installed: false,
+    defaultProvider: 'scoop',
+    packages: {
+      scoop: { id: 'pwsh' },
+      chocolatey: { id: 'powershell-core' }
+    }
   },
   {
     id: 'docker',
@@ -127,7 +179,11 @@ export const SOFTWARE_CATALOG: readonly SoftwareItem[] = [
     version: '4.43.1',
     downloadMb: 620,
     installMb: 2200,
-    installed: false
+    installed: false,
+    defaultProvider: 'chocolatey',
+    packages: {
+      chocolatey: { id: 'docker-desktop' }
+    }
   },
   {
     id: 'postgresql',
@@ -137,7 +193,11 @@ export const SOFTWARE_CATALOG: readonly SoftwareItem[] = [
     version: '17.5',
     downloadMb: 320,
     installMb: 1100,
-    installed: false
+    installed: false,
+    defaultProvider: 'chocolatey',
+    packages: {
+      chocolatey: { id: 'postgresql' }
+    }
   },
   {
     id: 'redis',
@@ -147,7 +207,12 @@ export const SOFTWARE_CATALOG: readonly SoftwareItem[] = [
     version: '8.0.2',
     downloadMb: 28,
     installMb: 95,
-    installed: false
+    installed: false,
+    defaultProvider: 'chocolatey',
+    packages: {
+      scoop: { id: 'redis' },
+      chocolatey: { id: 'redis' }
+    }
   },
   {
     id: 'cmake',
@@ -157,7 +222,12 @@ export const SOFTWARE_CATALOG: readonly SoftwareItem[] = [
     version: '4.1.0',
     downloadMb: 42,
     installMb: 180,
-    installed: false
+    installed: false,
+    defaultProvider: 'scoop',
+    packages: {
+      scoop: { id: 'cmake' },
+      chocolatey: { id: 'cmake' }
+    }
   },
   {
     id: 'ninja',
@@ -167,7 +237,12 @@ export const SOFTWARE_CATALOG: readonly SoftwareItem[] = [
     version: '1.13.1',
     downloadMb: 1,
     installMb: 5,
-    installed: false
+    installed: false,
+    defaultProvider: 'scoop',
+    packages: {
+      scoop: { id: 'ninja' },
+      chocolatey: { id: 'ninja' }
+    }
   }
 ]
 

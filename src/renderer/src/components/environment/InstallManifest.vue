@@ -2,12 +2,34 @@
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import { ChevronRight, X } from 'lucide-vue-next'
+import { resolvePackageProvider } from '@shared/package-resolution'
+import type { PackageResolution } from '@shared/package-managers'
 import { formatSize } from '@/lib/format'
 import { useEnvironmentStore } from '@/stores/environment'
+import { usePackageManagersStore } from '@/stores/package-managers'
 
 const store = useEnvironmentStore()
-const visibleSelected = computed(() => store.selectedItems.slice(0, 5))
+const managerStore = usePackageManagersStore()
+
+const selectedResolutions = computed(() =>
+  store.selectedItems.map((item) => ({
+    item,
+    resolution: resolvePackageProvider(item, managerStore.preference)
+  }))
+)
+const visibleSelected = computed(() => selectedResolutions.value.slice(0, 5))
 const remaining = computed(() => store.selectedCount - visibleSelected.value.length)
+const unavailableCount = computed(
+  () => selectedResolutions.value.filter(({ resolution }) => !resolution.ok).length
+)
+
+function providerText(resolution: PackageResolution): string {
+  if (!resolution.ok) {
+    return '不可用'
+  }
+
+  return resolution.provider === 'scoop' ? 'Scoop' : 'Chocolatey'
+}
 </script>
 
 <template>
@@ -37,24 +59,37 @@ const remaining = computed(() => store.selectedCount - visibleSelected.value.len
         尚未选择软件。从左侧勾选要配置的项目。
       </p>
       <ul v-else class="divide-y divide-rule">
-        <li v-for="item in visibleSelected" :key="item.id" class="flex items-start gap-3 py-2.5">
+        <li
+          v-for="entry in visibleSelected"
+          :key="entry.item.id"
+          class="flex items-start gap-3 py-2.5"
+        >
           <div class="min-w-0 flex-1">
-            <p class="truncate text-[13px] font-medium text-ink">{{ item.name }}</p>
+            <p class="truncate text-[13px] font-medium text-ink">{{ entry.item.name }}</p>
             <p class="mt-0.5 font-mono text-[12px] text-muted">
-              {{ item.version }} · 占用 {{ formatSize(item.installMb) }}
+              {{ entry.item.version }} · 占用 {{ formatSize(entry.item.installMb) }} ·
+              <span :class="entry.resolution.ok ? 'text-muted' : 'text-warning'">
+                {{ providerText(entry.resolution) }}
+              </span>
             </p>
           </div>
           <button
             type="button"
             class="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-raised hover:text-ink"
-            :aria-label="`移除 ${item.name}`"
-            @click="store.remove(item.id)"
+            :aria-label="`移除 ${entry.item.name}`"
+            @click="store.remove(entry.item.id)"
           >
             <X class="size-3.5" aria-hidden="true" />
           </button>
         </li>
       </ul>
       <p v-if="remaining > 0" class="pt-2 text-[12px] text-muted">另有 {{ remaining }} 项未展开</p>
+      <p
+        v-if="unavailableCount > 0"
+        class="mt-2 border-t border-rule pt-2 text-[12px] leading-relaxed text-warning"
+      >
+        当前底座下有 {{ unavailableCount }} 项不可用，请切换底座或取消选择。
+      </p>
     </div>
 
     <dl class="space-y-1.5 border-t border-rule px-4 py-3 text-[13px]">

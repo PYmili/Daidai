@@ -2,6 +2,7 @@ import { app, shell, BrowserWindow } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
+import { registerPackageManagerIpcHandlers } from './ipc/package-managers'
 
 function createWindow(): void {
   const mainWindow = new BrowserWindow({
@@ -42,6 +43,8 @@ app.whenReady().then(() => {
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
   })
+
+  registerPackageManagerIpcHandlers()
 
   createWindow()
 

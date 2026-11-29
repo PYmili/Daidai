@@ -24,29 +24,32 @@
 ## 2. 目录职责
 
 ```
-src/main/                主进程：窗口、生命周期、IPC handler、安装/镜像/环境变量服务
+src/main/                主进程：窗口、生命周期、装配
+src/main/ipc/            IPC handler 注册
+src/main/services/       包管理器/安装/镜像等服务（可单测）
 src/preload/             上下文桥：只做 window.api 暴露与类型声明，不写业务逻辑
 src/renderer/src/        渲染进程：Vue 页面、组件、Pinia、路由、示例数据
   components/ui/         shadcn-vue 源码组件（可改，不直接依赖升级）
   components/layout/     应用外壳
   components/environment/环境配置业务组件
   views/                 路由页面
-  stores/                Pinia setup store
+  stores/                Pinia setup store（环境选择、包管理偏好/检测）
   data/                  示例/静态数据（接入后端后替换）
   lib/                   纯函数工具
-src/shared/              （后续）IPC 通道常量与跨进程 DTO，只放类型和纯常量
-docs/plans|design|reports 计划、设计、验收报告
+src/shared/              IPC 通道、Result、provider 类型与纯函数解析器
+docs/decisions|plans|design|reports 决策、计划、设计、验收报告
 ```
 
 - 主进程的业务逻辑应拆成可单测的纯函数/服务模块，`src/main/index.ts` 只负责装配。
 - 渲染进程不得导入 `electron`、`fs`、`child_process` 等 Node 模块。
 - 共享类型优先放 `src/shared`，不要从主进程反向导入渲染进程代码。
+- `@shared` 别名同时配置在 electron-vite、两套 tsconfig 与 vitest；新增共享模块别用 `../../../` 相对路径。
 
 ## 3. IPC 契约
 
 - 通道名用常量，集中放在 `src/shared/ipc.ts`，禁止散落字符串。
 - 请求/响应用 `ipcMain.handle` + `ipcRenderer.invoke`；渲染器只通过 preload 暴露的 `window.api` 调用，不直接暴露 `ipcRenderer`。
-- 返回值统一为 `Result`，不把异常抛过进程边界：
+- 返回值统一为 `Result`（`src/shared/result.ts`），不把异常抛过进程边界：
   ```ts
   type Result<T> =
     | { ok: true; data: T }
@@ -55,6 +58,16 @@ docs/plans|design|reports 计划、设计、验收报告
 - 所有 IPC 入参在主进程边界做运行时校验（类型守卫或 schema）；不要信任渲染器传来的路径、URL、命令。
 - 长任务用独立事件通道推送进度：`{ jobId, phase, progress, message }`；页面卸载时取消订阅。
 - 执行系统命令用 `spawn`/`execFile` + 参数数组，禁止把用户输入拼进 shell 字符串。Windows 下优先显式 `where.exe`、`powershell.exe -NoProfile -NonInteractive`，并处理 UTF-8 输出。
+
+### 3.1 包管理 provider
+
+- 决策见 `docs/decisions/0001-package-managers.md`：Scoop（用户级）+ Chocolatey（机器级），不接入 winget。
+- 所有包管理器操作必须经 `src/main/services/package-managers/*` 与 `src/shared/package-managers.ts` 契约；渲染器只拿解析结果/检测状态。
+- 包引用必须来自软件目录白名单；执行前用 `assertSafePackageRef` / `assertSafeChocolateyRef` 校验；禁止把渲染器传入的任意包名或参数拼进命令。
+- Scoop 的 `.cmd` shim 通过固定的 `cmd.exe /d /s /c scoop ...` 包装；`choco.exe` 可直接 `execFile`。
+- Chocolatey 操作需要管理员/UAC：逐次明确提权并处理用户取消，不默认以管理员启动整个应用。
+- 检测只读（`where.exe`、`--version`、导出列表）；测试不得执行真实 Scoop/Chocolatey 命令，使用解析器/命令构造与夹具。
+- 包名是候选映射；实现安装前用 `scoop info` / `choco info` 校验。
 
 ## 4. Vue 组件
 
@@ -88,6 +101,7 @@ docs/plans|design|reports 计划、设计、验收报告
 ## 7. 测试
 
 - 测试框架：Vitest + `@vue/test-utils` + jsdom。文件名 `*.spec.ts`，与被测代码同目录。
+- 主进程 provider 测试在文件顶部加 `// @vitest-environment node`；只测解析器/命令构造/夹具，不执行真实安装或系统探测。
 - 优先测试行为与边界：空选择、全选/反选、搜索无结果、筛选计数、体积汇总、弹窗开关。
 - 组件测试必须挂载真实 Pinia（`setActivePinia(createPinia())`）；涉及路由时显式注入 memory router。
 - 不写只验证实现细节的快照测试。CI 至少执行 `pnpm typecheck && pnpm lint && pnpm test`。
@@ -110,10 +124,12 @@ docs/plans|design|reports 计划、设计、验收报告
 - 读写文件显式 UTF-8；调用 PowerShell 时用 `-NoProfile -NonInteractive`，必要时设置 `[Console]::OutputEncoding`。
 - 区分用户级/系统级环境变量；需要管理员权限的操作必须显式提示并处理 UAC 取消。
 - 软件安装器优先使用官方静默参数；执行前校验签名/来源，失败时保留可回滚步骤。
+- Scoop 默认在 `%USERPROFILE%\scoop`（用户级），Chocolatey 默认在 `C:\ProgramData\chocolatey`（机器级，需要管理员）；不要假设两者已安装，先检测再操作。
 - 打包只维护 Windows x64 + NSIS；涉及代码签名时补 CI 配置，不在本地提交证书。
 
 ## 10. 文档与验收
 
 - 多文件功能先写 `docs/plans/<feature>.md`（目标、范围、非目标、验收、风险），再开发。
+- 架构决策写入 `docs/decisions/NNNN-*.md`（ADR），并在计划/README/CLAUDE 中链接。
 - UI 任务先有设计方向（`docs/design/`），再实现；验收报告写清命令、截图、已知限制。
 - 架构、命令、目录约定变化时同步更新 `CLAUDE.md` 和 `README.md`。

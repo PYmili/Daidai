@@ -6,15 +6,26 @@ import EnvironmentToolbar from '@/components/environment/EnvironmentToolbar.vue'
 import SoftwareList from '@/components/environment/SoftwareList.vue'
 import InstallManifest from '@/components/environment/InstallManifest.vue'
 import ConfigPreviewDialog from '@/components/environment/ConfigPreviewDialog.vue'
+import { resolvePackageProvider } from '@shared/package-resolution'
 import { useEnvironmentStore } from '@/stores/environment'
+import { usePackageManagersStore } from '@/stores/package-managers'
 
 const store = useEnvironmentStore()
+const managerStore = usePackageManagersStore()
 const previewOpen = ref(false)
 
 const summary = computed(
   () =>
     `示例本机 · Windows 11 · ${store.filterCounts.all} 项可配置，${store.installedCount} 项已安装`
 )
+
+const unavailableSelectedCount = computed(
+  () =>
+    store.selectedItems.filter((item) => !resolvePackageProvider(item, managerStore.preference).ok)
+      .length
+)
+
+const canStart = computed(() => store.selectedCount > 0 && unavailableSelectedCount.value === 0)
 </script>
 
 <template>
@@ -26,13 +37,17 @@ const summary = computed(
         </h1>
         <p class="mt-1.5 text-[13px] text-muted">{{ summary }}</p>
       </div>
-      <Button
-        class="w-full sm:w-auto"
-        :disabled="store.selectedCount === 0"
-        @click="previewOpen = true"
-      >
-        开始配置（{{ store.selectedCount }}）
-      </Button>
+      <div class="flex flex-col gap-2 sm:items-end">
+        <Button class="w-full sm:w-auto" :disabled="!canStart" @click="previewOpen = true">
+          开始配置（{{ store.selectedCount }}）
+        </Button>
+        <p
+          v-if="unavailableSelectedCount > 0"
+          class="text-[12px] leading-relaxed text-warning sm:text-right"
+        >
+          当前底座下有 {{ unavailableSelectedCount }} 个已选软件不可用，请切换底座或取消选择。
+        </p>
+      </div>
     </header>
 
     <ReadinessStrip
