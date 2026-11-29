@@ -11,7 +11,7 @@ export const PREFERENCE_STORAGE_KEY = 'daidai.package-manager-preference'
 function readPreference(): PackageManagerPreference {
   try {
     const value = localStorage.getItem(PREFERENCE_STORAGE_KEY)
-    return value === 'scoop' || value === 'chocolatey' ? value : 'auto'
+    return value === 'scoop' || value === 'chocolatey' || value === 'daidai' ? value : 'auto'
   } catch {
     return 'auto'
   }

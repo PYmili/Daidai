@@ -5,7 +5,7 @@ import { SOFTWARE_CATALOG, type SoftwareItem } from '@/data/catalog'
 import { useEnvironmentStore } from '@/stores/environment'
 import { usePackageManagersStore } from '@/stores/package-managers'
 import { resolvePackageProvider } from '@shared/package-resolution'
-import type { PackageResolution } from '@shared/package-managers'
+import type { PackageProviderId, PackageResolution } from '@shared/package-managers'
 
 const store = useEnvironmentStore()
 const managerStore = usePackageManagersStore()
@@ -19,6 +19,16 @@ const resolutions = computed(() => {
 
   return map
 })
+
+const PROVIDER_LABELS: Record<PackageProviderId, string> = {
+  scoop: 'Scoop',
+  chocolatey: 'Chocolatey',
+  daidai: 'Daidai'
+}
+
+function providerLabel(provider: PackageProviderId): string {
+  return PROVIDER_LABELS[provider]
+}
 
 function providerProps(item: SoftwareItem): {
   providerLabel: string
@@ -36,7 +46,7 @@ function providerProps(item: SoftwareItem): {
   }
 
   return {
-    providerLabel: resolution.provider === 'scoop' ? 'Scoop' : 'Chocolatey',
+    providerLabel: providerLabel(resolution.provider),
     providerRequiresElevation: resolution.requiresElevation,
     providerUnavailable: false
   }

@@ -2,7 +2,7 @@
 
 Windows 开发环境一键配置工具：图形化勾选软件、设置国内下载源、写入基础环境变量与配置文件，并通过配置方案在新机器上复现环境。
 
-> **当前状态（v0.1.0 预览）**：工程初始化 + 应用外壳 + 包管理底座只读检测。安装/下载、镜像写入、环境变量与配置方案尚未接入；软件列表中的安装状态、版本和体积仍是示例数据。
+> **当前状态（v0.1.0 预览）**：工程初始化 + 应用外壳 + 包管理底座只读检测（Scoop / Chocolatey / Daidai）。安装/下载、镜像写入、环境变量与配置方案尚未接入；软件列表中的安装状态、版本和体积仍是示例数据。
 
 ![Daidai 环境配置界面](docs/reports/assets/2026-11-29/desktop.jpg)
 
@@ -11,19 +11,20 @@ Windows 开发环境一键配置工具：图形化勾选软件、设置国内下
 - Electron 44 + electron-vite 6 + Vite 8
 - Vue 3.5 + TypeScript 5.9 + Vue Router 5 + Pinia 4
 - Tailwind CSS v4 + shadcn-vue 风格组件（Reka UI）
-- 包管理底座：Scoop + Chocolatey（只读检测与 provider 契约；安装未接入）
+- 包管理底座：Scoop + Chocolatey + Daidai 内置直装（只读检测与 provider 契约；安装未接入）
 - Vitest + Vue Test Utils
 - electron-builder（Windows x64 / NSIS）
 - 本地字体：Public Sans + JetBrains Mono（Fontsource，离线可用）
 
 ## 包管理底座
 
-- **Scoop**（用户级，无需管理员）+ **Chocolatey**（机器级，需要 UAC）；不接入 winget。
-- 全局偏好：`自动 / Scoop / Chocolatey`，并支持单项覆盖；自动模式按软件类型选择，首选 provider 缺包时自动回退。
-- 当前只读检测两者的安装状态/版本，并在软件列表展示解析后的底座；**不执行安装、卸载、升级或 UAC**。
-- 当前开发机两者均未安装；设置页会显示“未安装”。应用内一键安装将在安装引擎阶段接入。
+- **Daidai 内置直装**（第一方）+ **Scoop**（用户级，无需管理员）+ **Chocolatey**（机器级，需要 UAC）；不接入 winget。
+- Daidai 基座：内置直装 + 清单，不复用 Scoop/Chocolatey；按软件声明 `user`/`machine` 作用域。当前只读检测显示“内置”，manifest/下载/哈希/安装引擎尚未接入。
+- 全局偏好：`自动 / Daidai / Scoop / Chocolatey`，并支持单项覆盖；自动模式只按 Scoop/Chocolatey 映射，Daidai 仅手动选择。
+- 当前只读检测三个底座的安装状态/版本，并在软件列表展示解析后的底座；**不执行安装、卸载、升级或 UAC**。
+- 当前开发机 Scoop/Chocolatey 均未安装；Daidai 状态在 Electron 中显示“内置”。应用内一键安装与 Daidai 安装引擎将在后续接入。
 - 完整决策与候选包名：`docs/decisions/0001-package-managers.md`。
-- 界面截图：[设置页](docs/reports/assets/2026-11-29/settings.jpg)、[强制 Scoop 的不可用提示](docs/reports/assets/2026-11-29/provider-scoop-warning.png)、[强制 Chocolatey 的管理员锁](docs/reports/assets/2026-11-29/provider-chocolatey.png)。
+- 界面截图：[设置页](docs/reports/assets/2026-11-29/settings.jpg)、[Daidai 徽标与机器级锁](docs/reports/assets/2026-11-29/provider-daidai.png)、[强制 Scoop 的不可用提示](docs/reports/assets/2026-11-29/provider-scoop-warning.png)、[强制 Chocolatey 的管理员锁](docs/reports/assets/2026-11-29/provider-chocolatey.png)。
 
 ## 快速开始
 
@@ -55,7 +56,7 @@ pnpm dev
 ```
 src/shared/                跨进程契约：provider 类型、解析器、IPC 通道、Result
 src/main/                  主进程：窗口、生命周期、IPC、包管理器检测服务
-src/main/services/         scoop / chocolatey 检测、输出解析、命令构造（不执行安装）
+src/main/services/         scoop / chocolatey / daidai 检测、输出解析、命令构造（不执行安装）
 src/main/ipc/              package-managers 只读 IPC handler
 src/preload/               window.api 类型与暴露
 src/renderer/src/
@@ -87,14 +88,15 @@ docs/plans|design|reports  计划、设计方向、验收报告
 
 ## 测试与 CI
 
-- Vitest 覆盖 store 选择/筛选/汇总、体积格式化、就绪度组件，以及包管理器解析器、命令构造、输出解析和偏好持久化。
+- Vitest 覆盖 store 选择/筛选/汇总、体积格式化、就绪度组件，以及包管理器解析器、命令构造、输出解析、Daidai 内置状态/store 解析和偏好持久化。
 - GitHub Actions 在 Windows 上执行 `pnpm typecheck && pnpm lint && pnpm test && pnpm build`。
 - 当前没有 E2E；安装引擎接入后再补 Electron/Playwright 流程测试。
 - 测试不执行真实 Scoop/Chocolatey 命令，不修改系统。
 
 ## 当前限制与下一步
 
-- 校验候选包名（`scoop info` / `choco info`），接入真实已安装状态并替换示例。
+- 实现 Daidai 内置清单、官方下载、哈希/签名校验、静默安装/解压与版本记录。
+- 校验候选外部包名（`scoop info` / `choco info`），接入真实已安装状态并替换示例。
 - 实现应用内一键安装 Scoop/Chocolatey（明确来源、UAC、取消路径）与安装队列、进度、失败回滚。
 - 加入单项覆盖 UI、镜像源写入、环境变量/注册表写入、配置方案导入导出。
 - 完善 Windows 代码签名与自动更新。
@@ -102,7 +104,8 @@ docs/plans|design|reports  计划、设计方向、验收报告
 ## 文档
 
 - 包管理底座决策：`docs/decisions/0001-package-managers.md`
-- 本切片计划/验收：`docs/plans/2026-11-29-package-manager-contract.md`、`docs/reports/2026-11-29-package-manager-contract.md`
+- 包管理契约计划/验收：`docs/plans/2026-11-29-package-manager-contract.md`、`docs/reports/2026-11-29-package-manager-contract.md`
+- Daidai 基座计划/验收：`docs/plans/2026-11-29-daidai-provider.md`、`docs/reports/2026-11-29-daidai-provider.md`
 - 初始化计划：`docs/plans/2026-11-29-init-dev-environment.md`
 - 初始化验收报告：`docs/reports/2026-11-29-init-acceptance.md`
 - TypeScript/项目规范：`docs/CONVENTIONS.md`

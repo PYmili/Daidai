@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import { ChevronRight, X } from 'lucide-vue-next'
 import { resolvePackageProvider } from '@shared/package-resolution'
-import type { PackageResolution } from '@shared/package-managers'
+import type { PackageProviderId, PackageResolution } from '@shared/package-managers'
 import { formatSize } from '@/lib/format'
 import { useEnvironmentStore } from '@/stores/environment'
 import { usePackageManagersStore } from '@/stores/package-managers'
@@ -23,12 +23,18 @@ const unavailableCount = computed(
   () => selectedResolutions.value.filter(({ resolution }) => !resolution.ok).length
 )
 
+const PROVIDER_LABELS: Record<PackageProviderId, string> = {
+  scoop: 'Scoop',
+  chocolatey: 'Chocolatey',
+  daidai: 'Daidai'
+}
+
 function providerText(resolution: PackageResolution): string {
   if (!resolution.ok) {
     return '不可用'
   }
 
-  return resolution.provider === 'scoop' ? 'Scoop' : 'Chocolatey'
+  return PROVIDER_LABELS[resolution.provider]
 }
 </script>
 

@@ -10,11 +10,12 @@ Daidai 是面向 Windows 的开发环境一键配置工具：图形化勾选软�
 
 ## 包管理底座（已决策）
 
-- 使用 **Scoop**（用户级，无 UAC）与 **Chocolatey**（机器级，需要管理员/UAC）；不接入 winget。
-- 全局偏好 `auto | scoop | chocolatey` + 单项覆盖；单项覆盖优先。`auto` 按软件类型/默认 provider 选择，首选缺包时自动回退；强制或覆盖不回退，缺包显示“不可用”。
-- 默认映射：运行时/版本管理/编辑器/构建 → Scoop；容器/数据库 → Chocolatey。
-- 当前只实现只读检测与命令构造；**不要执行安装/卸载/升级/UAC**，也不要静默安装底座。应用内一键安装是后续目标。
-- 包名是候选映射，安装前必须用 `scoop info` / `choco info` 校验。
+- 使用 **Daidai 内置直装**、**Scoop**（用户级，无 UAC）与 **Chocolatey**（机器级，需要管理员/UAC）；不接入 winget。
+- Daidai 基座：内置直装 + 清单，不复用 Scoop/Chocolatey；按软件声明 `user`/`machine` scope。当前只有只读内置状态、目录引用和 `installed.json` 解析；manifest/下载/哈希/安装引擎未实现。
+- 全局偏好 `auto | daidai | scoop | chocolatey` + 单项覆盖；单项覆盖优先。`auto` **只**使用 Scoop/Chocolatey 的类型映射与回退；Daidai 仅手动选择。强制或覆盖不回退，缺包显示“不可用”。
+- 默认映射：运行时/版本管理/编辑器/构建 → Scoop；容器/数据库 → Chocolatey。Daidai 不参与自动映射。
+- 当前只实现只读检测与命令构造；**不要执行安装/卸载/升级/UAC，也不要执行 Daidai 下载/安装**。应用内一键安装与 Daidai 安装引擎是后续目标。
+- 外部包名是候选映射，安装前必须用 `scoop info` / `choco info` 校验；Daidai 引用是候选清单键。
 - 完整决策：`docs/decisions/0001-package-managers.md`。
 
 ## 技术栈
@@ -42,12 +43,12 @@ CI：`.github/workflows/ci.yml` 在 Windows 上跑 typecheck、lint、test、bui
 
 ## 架构
 
-- `src/shared/` — 跨进程纯类型/纯函数：`package-managers.ts`（provider/包引用/状态）、`package-resolution.ts`（全局偏好 + 单项覆盖 + 自动回退）、`ipc.ts`、`result.ts`。不要从这里导入 main/renderer 代码。
+- `src/shared/` — 跨进程纯类型/纯函数：`package-managers.ts`（provider/包引用/状态/`DaidaiPackageRef`/`AUTO_PROVIDER_IDS`）、`package-resolution.ts`（全局偏好 + 单项覆盖 + 自动回退；auto 排除 Daidai）、`ipc.ts`、`result.ts`。不要从这里导入 main/renderer 代码。
 - `src/main/index.ts` — 主进程入口：窗口（1360×860，最小 1080×720，深色背景）、应用标识 `com.pymili.daidai`、生命周期；注册 `registerPackageManagerIpcHandlers()`。
-- `src/main/services/package-managers/` — Scoop/Chocolatey 检测、输出解析、安装/卸载/升级命令构造（构造但不执行）；`command.ts` 封装 `execFile`、`where.exe` 和 Scoop 的 `cmd.exe /c` 包装。
-- `src/main/ipc/package-managers.ts` — 只读 IPC handler，返回 `Result<T>`。
+- `src/main/services/package-managers/` — Scoop/Chocolatey 检测、输出解析、安装/卸载/升级命令构造（构造但不执行）；`daidai.ts` 提供内置状态、用户数据 store 路径与 `installed.json` 只读解析；`command.ts` 封装 `execFile`、`where.exe` 和 Scoop 的 `cmd.exe /c` 包装。
+- `src/main/ipc/package-managers.ts` — 只读 IPC handler，返回 `Result<T>`；检测上下文传入应用版本与 Daidai store 路径。
 - `src/preload/index.ts` — `contextBridge` 暴露 `window.electron` 与 `window.api`；`window.api.packageManagers.detect()` / `listInstalled()` 是当前唯一业务 API。类型在 `src/preload/api.d.ts`。
-- `src/renderer/src/` — Vue 应用。`router/index.ts` 使用 `createWebHashHistory`；`stores/environment.ts` 管理选择/筛选/汇总；`stores/package-managers.ts` 管理全局偏好与检测状态；`views/SettingsView.vue` 显示底座检测；`data/catalog.ts` 是示例数据与 provider 包引用。
+- `src/renderer/src/` — Vue 应用。`router/index.ts` 使用 `createWebHashHistory`；`stores/environment.ts` 管理选择/筛选/汇总；`stores/package-managers.ts` 管理全局偏好与检测状态；`views/SettingsView.vue` 显示三个底座与自动映射；`data/catalog.ts` 是示例数据与 provider 包引用（含 Daidai scope/strategy）。
 - 软件列表的“底座”列由 `resolvePackageProvider()` 计算；全局偏好在设置页切换，单项覆盖字段已支持但 UI 未实现。
 - `@`/`@renderer`/`@shared` 别名同时配置在 `electron.vite.config.ts`、`tsconfig.web.json`、`tsconfig.node.json` 与 `vitest.config.mts`；新增别名需同步。
 - 构建：electron-vite 输出 `out/{main,preload,renderer}`，`package.json` 的 `main` 指向 `out/main/index.js`；electron-builder 打包到 `dist/`，`resources/**` 通过 `asarUnpack` 保持可写。
@@ -56,7 +57,7 @@ CI：`.github/workflows/ci.yml` 在 Windows 上跑 typecheck、lint、test、bui
 ## 关键约定
 
 - **必须遵守** `docs/CONVENTIONS.md`：strict TS、禁止 `any`、type-only imports、IPC 返回 `Result`、系统命令用 `execFile`/`spawn` + 参数数组、渲染器不得导入 Node 模块、共享 IPC 类型放 `src/shared`。
-- **包管理器操作**：必须经 provider 契约与白名单包引用；不得把渲染器/用户字符串拼进命令；Scoop 的 `.cmd` 用固定 `cmd.exe` 包装，Chocolatey 操作逐次明确 UAC；测试不得执行真实包管理器命令。
+- **包管理器操作**：必须经 provider 契约与白名单包引用；不得把渲染器/用户字符串拼进命令；Scoop 的 `.cmd` 用固定 `cmd.exe` 包装，Chocolatey 与 Daidai `machine` scope 逐次明确 UAC；测试不得执行真实包管理器/下载/安装命令。Daidai 仅手动选择，auto 永不选 Daidai。
 - **UI 方向**：`data-terminal`（见 `docs/design/daidai-ui-direction.md`）。颜色/字体/圆角只在 `src/renderer/src/assets/main.css` 定义；强调色只用于 1px 选中线/焦点环；禁止渐变、发光、玻璃拟态、图标彩色底块、KPI 迷你折线；版本号/体积/路径用等宽，正文不用等宽；桌面工具仍需在 1440/768/390 下无横向滚动。
 - **示例数据**：界面中“已安装”状态、版本、体积均为示例；接入真实探测后整体替换 `catalog.ts`，不要把示例结果与真实结果混用。
 - **Windows only**：只维护 Windows x64 + NSIS；不要擅自恢复 macOS/Linux 打包配置或脚本。
@@ -69,6 +70,7 @@ CI：`.github/workflows/ci.yml` 在 Windows 上跑 typecheck、lint、test、bui
 
 - 决策：`docs/decisions/0001-package-managers.md`
 - 包管理契约计划/验收：`docs/plans/2026-11-29-package-manager-contract.md`、`docs/reports/2026-11-29-package-manager-contract.md`
+- Daidai 基座计划/验收：`docs/plans/2026-11-29-daidai-provider.md`、`docs/reports/2026-11-29-daidai-provider.md`
 - 初始化计划/验收：`docs/plans/2026-11-29-init-dev-environment.md`、`docs/reports/2026-11-29-init-acceptance.md`
 - 规范：`docs/CONVENTIONS.md`
 - 设计方向：`docs/design/daidai-ui-direction.md`

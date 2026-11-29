@@ -61,13 +61,14 @@ docs/decisions|plans|design|reports 决策、计划、设计、验收报告
 
 ### 3.1 包管理 provider
 
-- 决策见 `docs/decisions/0001-package-managers.md`：Scoop（用户级）+ Chocolatey（机器级），不接入 winget。
+- 决策见 `docs/decisions/0001-package-managers.md`：Daidai 内置直装 + Scoop（用户级）+ Chocolatey（机器级），不接入 winget。
 - 所有包管理器操作必须经 `src/main/services/package-managers/*` 与 `src/shared/package-managers.ts` 契约；渲染器只拿解析结果/检测状态。
 - 包引用必须来自软件目录白名单；执行前用 `assertSafePackageRef` / `assertSafeChocolateyRef` 校验；禁止把渲染器传入的任意包名或参数拼进命令。
 - Scoop 的 `.cmd` shim 通过固定的 `cmd.exe /d /s /c scoop ...` 包装；`choco.exe` 可直接 `execFile`。
-- Chocolatey 操作需要管理员/UAC：逐次明确提权并处理用户取消，不默认以管理员启动整个应用。
-- 检测只读（`where.exe`、`--version`、导出列表）；测试不得执行真实 Scoop/Chocolatey 命令，使用解析器/命令构造与夹具。
-- 包名是候选映射；实现安装前用 `scoop info` / `choco info` 校验。
+- Daidai 是内置直装基座：`DaidaiPackageRef` 声明 `strategy` 与 `scope`；auto **永不**选择 Daidai，只能通过全局偏好/单项覆盖手动选择。当前只有只读内置状态与 `installed.json` 解析，下载/哈希/安装引擎未实现。
+- Chocolatey 与 Daidai `machine` scope 需要管理员/UAC：逐次明确提权并处理用户取消，不默认以管理员启动整个应用。
+- 检测只读（`where.exe`、`--version`、导出列表、Daidai 内置状态/getPath）；测试不得执行真实 Scoop/Chocolatey 命令或 Daidai 下载/安装，使用解析器/命令构造与夹具。
+- 外部包名是候选映射；实现安装前用 `scoop info` / `choco info` 校验。Daidai 引用是候选清单键，不能当作已存在的 manifest。
 
 ## 4. Vue 组件
 
@@ -101,7 +102,7 @@ docs/decisions|plans|design|reports 决策、计划、设计、验收报告
 ## 7. 测试
 
 - 测试框架：Vitest + `@vue/test-utils` + jsdom。文件名 `*.spec.ts`，与被测代码同目录。
-- 主进程 provider 测试在文件顶部加 `// @vitest-environment node`；只测解析器/命令构造/夹具，不执行真实安装或系统探测。
+- 主进程 provider 测试在文件顶部加 `// @vitest-environment node`；只测解析器/命令构造/夹具，不执行真实安装、系统探测或 Daidai 下载。
 - 优先测试行为与边界：空选择、全选/反选、搜索无结果、筛选计数、体积汇总、弹窗开关。
 - 组件测试必须挂载真实 Pinia（`setActivePinia(createPinia())`）；涉及路由时显式注入 memory router。
 - 不写只验证实现细节的快照测试。CI 至少执行 `pnpm typecheck && pnpm lint && pnpm test`。
@@ -124,7 +125,7 @@ docs/decisions|plans|design|reports 决策、计划、设计、验收报告
 - 读写文件显式 UTF-8；调用 PowerShell 时用 `-NoProfile -NonInteractive`，必要时设置 `[Console]::OutputEncoding`。
 - 区分用户级/系统级环境变量；需要管理员权限的操作必须显式提示并处理 UAC 取消。
 - 软件安装器优先使用官方静默参数；执行前校验签名/来源，失败时保留可回滚步骤。
-- Scoop 默认在 `%USERPROFILE%\scoop`（用户级），Chocolatey 默认在 `C:\ProgramData\chocolatey`（机器级，需要管理员）；不要假设两者已安装，先检测再操作。
+- Scoop 默认在 `%USERPROFILE%\scoop`（用户级），Chocolatey 默认在 `C:\ProgramData\chocolatey`（机器级，需要管理员）；Daidai 当前使用 `app.getPath('userData')/packages` 作为只读检测路径，`machine` scope 的安装路径与 UAC 流程待实现。不要假设三者已安装，先检测再操作。
 - 打包只维护 Windows x64 + NSIS；涉及代码签名时补 CI 配置，不在本地提交证书。
 
 ## 10. 文档与验收

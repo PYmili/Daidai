@@ -16,6 +16,11 @@ const PROVIDERS: readonly {
   description: string
 }[] = [
   {
+    id: 'daidai',
+    label: 'Daidai',
+    description: '内置直装引擎，按清单管理；用户级或机器级按软件声明。'
+  },
+  {
     id: 'scoop',
     label: 'Scoop',
     description: '用户级安装，默认不需要管理员权限。'
@@ -32,6 +37,7 @@ const PREFERENCE_OPTIONS: readonly {
   label: string
 }[] = [
   { value: 'auto', label: '自动' },
+  { value: 'daidai', label: 'Daidai' },
   { value: 'scoop', label: 'Scoop' },
   { value: 'chocolatey', label: 'Chocolatey' }
 ]
@@ -69,6 +75,10 @@ function statusText(provider: PackageProviderId): string {
 
   if (status.error !== null) {
     return '检测异常'
+  }
+
+  if (status.mode === 'builtin') {
+    return '内置'
   }
 
   return status.installed ? '已安装' : '未安装'
@@ -110,11 +120,12 @@ onMounted(() => {
             包管理底座
           </h2>
           <p class="mt-1 max-w-[42ch] text-[13px] leading-relaxed text-muted">
-            选择软件通过哪个包管理器安装。自动模式按软件类型选择；Scoop/Chocolatey 的检测是只读的。
+            选择软件通过哪个包管理器安装。自动模式按软件类型选择 Scoop/Chocolatey；Daidai
+            内置直装仅在手动选择时使用。
           </p>
           <p class="mt-4 max-w-[42ch] text-[13px] leading-relaxed text-muted">
-            当前阶段只做只读检测，不会安装或修改系统。应用内一键安装 Scoop / Chocolatey
-            将在安装引擎阶段接入。
+            当前阶段只做只读检测，不会安装或修改系统。Scoop/Chocolatey 的一键安装与 Daidai
+            内置安装引擎将在后续接入。
           </p>
         </div>
 
@@ -213,7 +224,8 @@ onMounted(() => {
         <div>
           <h2 id="mapping-heading" class="text-[16px] font-semibold text-ink">自动模式默认映射</h2>
           <p class="mt-1 max-w-[42ch] text-[13px] leading-relaxed text-muted">
-            选择“自动”时按软件类型使用以下默认值；首选缺少该包时自动回退到另一个底座。
+            选择“自动”时按软件类型使用以下默认值；首选缺少该包时自动回退到另一个底座。Daidai
+            不参与自动映射，需要时手动选择。
           </p>
         </div>
 

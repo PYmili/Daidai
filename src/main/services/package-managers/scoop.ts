@@ -87,6 +87,7 @@ export async function detectScoop(): Promise<ProviderStatus> {
   if (executablePath === null) {
     return {
       id: 'scoop',
+      mode: 'external',
       installed: false,
       version: null,
       executablePath: null,
@@ -100,6 +101,7 @@ export async function detectScoop(): Promise<ProviderStatus> {
 
     return {
       id: 'scoop',
+      mode: 'external',
       installed: true,
       version: parseScoopVersion(output),
       executablePath,
@@ -109,6 +111,7 @@ export async function detectScoop(): Promise<ProviderStatus> {
   } catch (error) {
     return {
       id: 'scoop',
+      mode: 'external',
       installed: true,
       version: null,
       executablePath,

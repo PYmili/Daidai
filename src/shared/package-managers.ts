@@ -1,6 +1,10 @@
-export const PACKAGE_PROVIDER_IDS = ['scoop', 'chocolatey'] as const
+export const PACKAGE_PROVIDER_IDS = ['scoop', 'chocolatey', 'daidai'] as const
+
+export const AUTO_PROVIDER_IDS = ['scoop', 'chocolatey'] as const
 
 export type PackageProviderId = (typeof PACKAGE_PROVIDER_IDS)[number]
+
+export type AutoProviderId = (typeof AUTO_PROVIDER_IDS)[number]
 
 export type PackageManagerPreference = 'auto' | PackageProviderId
 
@@ -9,15 +13,31 @@ export interface PackageRef {
   readonly bucket?: string
 }
 
+/**
+ * Daidai 内置直装基座的清单引用。
+ * strategy/scope 由 Daidai 清单声明；真实 manifest、下载地址与哈希尚未接入。
+ */
+export interface DaidaiPackageRef extends PackageRef {
+  readonly strategy: 'installer' | 'portable'
+  readonly scope: 'user' | 'machine'
+}
+
+export interface PackageRefs {
+  readonly scoop?: PackageRef
+  readonly chocolatey?: PackageRef
+  readonly daidai?: DaidaiPackageRef
+}
+
 export interface PackageCandidate {
   readonly id: string
-  readonly packages: Partial<Record<PackageProviderId, PackageRef>>
-  readonly defaultProvider: PackageProviderId
+  readonly packages: PackageRefs
+  readonly defaultProvider: AutoProviderId
   readonly providerOverride?: PackageProviderId
 }
 
 export interface ProviderStatus {
   readonly id: PackageProviderId
+  readonly mode: 'external' | 'builtin'
   readonly installed: boolean
   readonly version: string | null
   readonly executablePath: string | null
@@ -62,7 +82,11 @@ export interface PackageResolutionFailure {
 export type PackageResolution = PackageResolutionSuccess | PackageResolutionFailure
 
 export function isPackageProviderId(value: unknown): value is PackageProviderId {
-  return value === 'scoop' || value === 'chocolatey'
+  return value === 'scoop' || value === 'chocolatey' || value === 'daidai'
+}
+
+export function isDaidaiPackageRef(ref: PackageRef): ref is DaidaiPackageRef {
+  return 'strategy' in ref && 'scope' in ref
 }
 
 export function formatPackageRef(ref: PackageRef): string {
@@ -71,4 +95,16 @@ export function formatPackageRef(ref: PackageRef): string {
 
 export function providerRequiresElevation(provider: PackageProviderId): boolean {
   return provider === 'chocolatey'
+}
+
+export function packageRefRequiresElevation(provider: PackageProviderId, ref: PackageRef): boolean {
+  if (provider === 'chocolatey') {
+    return true
+  }
+
+  if (provider === 'daidai' && isDaidaiPackageRef(ref)) {
+    return ref.scope === 'machine'
+  }
+
+  return false
 }

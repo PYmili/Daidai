@@ -68,6 +68,7 @@ export async function detectChocolatey(): Promise<ProviderStatus> {
   if (executablePath === null) {
     return {
       id: 'chocolatey',
+      mode: 'external',
       installed: false,
       version: null,
       executablePath: null,
@@ -81,6 +82,7 @@ export async function detectChocolatey(): Promise<ProviderStatus> {
 
     return {
       id: 'chocolatey',
+      mode: 'external',
       installed: true,
       version: parseChocolateyVersion(output),
       executablePath,
@@ -90,6 +92,7 @@ export async function detectChocolatey(): Promise<ProviderStatus> {
   } catch (error) {
     return {
       id: 'chocolatey',
+      mode: 'external',
       installed: true,
       version: null,
       executablePath,

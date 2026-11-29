@@ -27,6 +27,33 @@ const scoopDefaultWithChocoFallback: PackageCandidate = {
   }
 }
 
+const daidaiManual: PackageCandidate = {
+  id: 'node',
+  defaultProvider: 'scoop',
+  packages: {
+    scoop: { id: 'nodejs-lts' },
+    chocolatey: { id: 'nodejs-lts' },
+    daidai: { id: 'nodejs-lts', strategy: 'portable', scope: 'user' }
+  }
+}
+
+const daidaiMachine: PackageCandidate = {
+  id: 'docker',
+  defaultProvider: 'chocolatey',
+  packages: {
+    chocolatey: { id: 'docker-desktop' },
+    daidai: { id: 'docker-desktop', strategy: 'installer', scope: 'machine' }
+  }
+}
+
+const daidaiOnly: PackageCandidate = {
+  id: 'custom',
+  defaultProvider: 'scoop',
+  packages: {
+    daidai: { id: 'custom', strategy: 'portable', scope: 'user' }
+  }
+}
+
 describe('resolvePackageProvider', () => {
   it('uses the default provider in auto mode', () => {
     const result = resolvePackageProvider(bothProviders, 'auto')
@@ -97,6 +124,43 @@ describe('resolvePackageProvider', () => {
     expect(result.ok).toBe(false)
     if (!result.ok) {
       expect(result.requestedProvider).toBe('scoop')
+    }
+  })
+
+  it('never selects Daidai in auto mode', () => {
+    const result = resolvePackageProvider(daidaiManual, 'auto')
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.provider).toBe('scoop')
+    }
+  })
+
+  it('requires manual selection when only Daidai has a package', () => {
+    const result = resolvePackageProvider(daidaiOnly, 'auto')
+
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.requestedProvider).toBeNull()
+      expect(result.availableProviders).toEqual(['daidai'])
+    }
+  })
+
+  it('uses Daidai when explicitly selected and reads its scope', () => {
+    const userResult = resolvePackageProvider(daidaiManual, 'daidai')
+    const machineResult = resolvePackageProvider(daidaiMachine, 'daidai')
+
+    expect(userResult.ok).toBe(true)
+    if (userResult.ok) {
+      expect(userResult.provider).toBe('daidai')
+      expect(userResult.requiresElevation).toBe(false)
+      expect(userResult.reason).toBe('preference')
+    }
+
+    expect(machineResult.ok).toBe(true)
+    if (machineResult.ok) {
+      expect(machineResult.provider).toBe('daidai')
+      expect(machineResult.requiresElevation).toBe(true)
     }
   })
 

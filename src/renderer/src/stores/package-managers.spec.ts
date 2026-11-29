@@ -27,9 +27,12 @@ describe('usePackageManagersStore', () => {
     expect(store.preference).toBe('auto')
 
     store.setPreference('chocolatey')
-
     expect(store.preference).toBe('chocolatey')
     expect(localStorage.getItem(PREFERENCE_STORAGE_KEY)).toBe('chocolatey')
+
+    store.setPreference('daidai')
+    expect(store.preference).toBe('daidai')
+    expect(localStorage.getItem(PREFERENCE_STORAGE_KEY)).toBe('daidai')
   })
 
   it('degrades to browser preview when window.api is unavailable', async () => {
@@ -50,6 +53,7 @@ describe('usePackageManagersStore', () => {
         providers: [
           {
             id: 'scoop',
+            mode: 'external',
             installed: true,
             version: '0.5.3',
             executablePath: 'C:\\Users\\test\\scoop\\shims\\scoop.cmd',

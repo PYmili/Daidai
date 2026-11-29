@@ -1,40 +1,49 @@
-# ADR 0001：使用 Scoop 与 Chocolatey 作为安装底座
+# ADR 0001：使用 Scoop、Chocolatey 与 Daidai 内置基座
 
 - 状态：已接受（Accepted）
 - 日期：2026-11-29
 - 决策者：项目所有者
-- 关联计划：`docs/plans/2026-11-29-package-manager-contract.md`
+- 关联计划：`docs/plans/2026-11-29-package-manager-contract.md`、`docs/plans/2026-11-29-daidai-provider.md`
+- 关联验收：`docs/reports/2026-11-29-package-manager-contract.md`、`docs/reports/2026-11-29-daidai-provider.md`
 
 ## 背景
 
-Daidai 的安装动作需要一个 Windows 包管理底座。候选包括 winget、Scoop、Chocolatey。项目所有者决定使用 **Scoop + Chocolatey**，不使用 winget。
+Daidai 的安装动作需要一个 Windows 包管理底座。候选包括 winget、Scoop、Chocolatey。项目所有者决定：
+
+- 使用 **Scoop + Chocolatey** 作为外部底座。
+- 增加 **Daidai 自带的内置直装基座**，作为与其他底座完全不同的第一方方案。
+- 不使用 winget。
 
 现状：
 
 - 当前开发机未安装 Scoop / Chocolatey；`winget` 存在，但按本决策不纳入底座。
 - Scoop 默认用户级安装（`%USERPROFILE%\scoop`，无需管理员）。
 - Chocolatey 默认机器级安装（`C:\ProgramData\chocolatey`，需要管理员/UAC）。
-- 两者包名、版本和可用性不完全重叠；目录必须为每个软件保存 provider → 包引用的映射。
+- Daidai 基座内置在应用内，当前只做只读状态检测；下载、哈希校验、静默安装/解压尚未实现。
 
 ## 决策
 
-1. **底座**：Scoop（用户级）与 Chocolatey（机器级）；不接入 winget。
-2. **选择粒度**：全局偏好 `auto | scoop | chocolatey`，并支持单项覆盖；单项覆盖优先于全局偏好。
-3. **自动映射**：按软件类型给出首选 provider；`auto` 模式下首选缺少该包时自动回退到另一个 provider。显式全局偏好或单项覆盖不回退，缺包时返回“不可用”。
-4. **应用内一键安装**：后续实现。必须明确展示官方安装来源与影响，由用户点击触发；Scoop 用户级安装，Chocolatey 触发 UAC；不静默安装。
-5. **当前切片**：只读检测 + provider 契约（命令构造/输出解析/解析器/单测/IPC），不执行安装、卸载、升级或 UAC。
+1. **底座**：Scoop（用户级）、Chocolatey（机器级）、Daidai（内置直装 + 清单）；不接入 winget。
+2. **选择粒度**：全局偏好 `auto | scoop | chocolatey | daidai`，并支持单项覆盖；单项覆盖优先于全局偏好。
+3. **自动映射**：`auto` 只使用 Scoop/Chocolatey 的类型默认与回退；Daidai **仅手动选择**，不参与自动映射。显式偏好/单项覆盖不回退，缺包时返回“不可用”。
+4. **Daidai 安装模型**：内置直装 + 清单。Daidai 下载官方安装包/便携包，按清单校验版本/哈希，执行静默安装或解压；不依赖 Scoop/Chocolatey。清单、下载、哈希与安装引擎尚未实现。
+5. **Daidai 权限**：按软件声明 `user` 或 `machine` 作用域；`user` 安装到 Daidai 管理目录，`machine` 安装需要显式 UAC。当前检测只读取用户数据目录下的存储。
+6. **外部底座安装**：后续实现应用内一键安装；必须明确展示官方安装来源与影响，由用户点击触发；Scoop 用户级，Chocolatey 触发 UAC；不静默安装。
+7. **当前切片**：只读检测 + provider 契约（命令构造/输出解析/解析器/单测/IPC/设置页），不执行下载、安装、卸载、升级或 UAC。
 
 ## 默认映射
 
-| 软件类别     | 首选 provider | 理由                                                                |
-| ------------ | ------------- | ------------------------------------------------------------------- |
-| 运行时       | Scoop         | 用户级、无需 UAC、便于多版本                                        |
-| 版本与包管理 | Scoop         | CLI 工具为主，用户级安装                                            |
-| 编辑器与终端 | Scoop         | extras 提供 vscode / windows-terminal，pwsh 在主桶                  |
-| 构建工具     | Scoop         | CLI 工具为主，升级简单                                              |
-| 容器与数据库 | Chocolatey    | 需要系统服务/安装器/管理员权限（Docker Desktop、PostgreSQL、Redis） |
+| 软件类别     | 自动首选   | 理由                                                                |
+| ------------ | ---------- | ------------------------------------------------------------------- |
+| 运行时       | Scoop      | 用户级、无需 UAC、便于多版本                                        |
+| 版本与包管理 | Scoop      | CLI 工具为主，用户级安装                                            |
+| 编辑器与终端 | Scoop      | extras 提供 vscode / windows-terminal，pwsh 在主桶                  |
+| 构建工具     | Scoop      | CLI 工具为主，升级简单                                              |
+| 容器与数据库 | Chocolatey | 需要系统服务/安装器/管理员权限（Docker Desktop、PostgreSQL、Redis） |
 
-候选包引用（**实现安装前必须用 `scoop info` / `choco info` 校验**）：
+Daidai 不参与自动映射；用户在全局偏好或单项覆盖中手动选择后才使用。只有 Daidai 清单引用的软件在 auto 下会返回“需要手动选择 Daidai”。
+
+候选外部包引用（**实现安装前必须用 `scoop info` / `choco info` 校验**）：
 
 | 软件             | Scoop                     | Chocolatey                             |
 | ---------------- | ------------------------- | -------------------------------------- |
@@ -53,14 +62,21 @@ Daidai 的安装动作需要一个 Windows 包管理底座。候选包括 winget
 | CMake            | `cmake`                   | `cmake`                                |
 | Ninja            | `ninja`                   | `ninja`                                |
 
-只有单一 provider 有引用的软件，在对应 provider 被强制选择时显示“不可用”；`auto` 模式使用可用的一方。
+## Daidai 内置基座
+
+- 引用类型：`DaidaiPackageRef extends PackageRef`，字段 `strategy: installer | portable`、`scope: user | machine`。
+- 目录里为每个软件保存 Daidai 清单键与 scope/strategy；这些是**计划中的候选引用**，真实 manifest、下载地址与哈希尚未接入。
+- 检测：`mode: 'builtin'`、`installed: true`、`version` 取应用版本、路径为用户数据目录下的 `packages`；设置页显示“内置”。
+- 已安装存储：未来引擎写 `installed.json`；当前只读解析器在文件存在时读取，不存在时返回空列表。
+- 仅手动：`AUTO_PROVIDER_IDS = ['scoop', 'chocolatey']`；Daidai 不参与 auto 默认或回退。
+- 权限：`scope: machine` 的包在解析结果里标记需要 UAC；`user` 包不需要。真正的提权安装尚未实现。
 
 ## 架构
 
 ```
 src/shared/
-  package-managers.ts      provider/包引用/状态/解析结果类型
-  package-resolution.ts    纯函数：全局偏好 + 单项覆盖 + 自动回退
+  package-managers.ts      provider/包引用/状态/解析结果类型（含 DaidaiPackageRef）
+  package-resolution.ts    纯函数：全局偏好 + 单项覆盖 + 自动回退（Daidai 仅手动）
   ipc.ts                   通道常量
   result.ts                Result<T> 契约
 
@@ -68,40 +84,45 @@ src/main/services/package-managers/
   command.ts               execFile 封装、where.exe、Scoop cmd 包装
   scoop.ts                 检测、导出解析、命令构造
   chocolatey.ts            检测、列表解析、命令构造
-  index.ts                 并行检测与已安装包汇总
+  daidai.ts                内置状态、store 路径、installed.json 只读解析
+  index.ts                 并行检测与已安装包汇总（含 Daidai 上下文）
 src/main/ipc/package-managers.ts
 src/preload/                window.api.packageManagers
 src/renderer/src/
   stores/package-managers.ts  偏好 + 检测状态
-  views/SettingsView.vue      只读检测与全局偏好
-  components/environment/*    列表中的底座徽标
+  views/SettingsView.vue      三个底座、只读检测、自动映射说明
+  components/environment/*    列表与清单中的底座徽标
 ```
 
 ## 安全与权限
 
 - 所有安装/卸载最终必须走白名单包引用，禁止把渲染器传来的任意字符串拼进命令。
-- 使用 `execFile`/`spawn` + 参数数组，不使用 shell 字符串；Scoop 的 `.cmd` 通过固定的 `cmd.exe /d /s /c scoop ...` 包装，参数先做安全字符校验。
-- Chocolatey 操作需要管理员权限；实现时必须逐次明确 UAC，不默认以管理员启动整个应用。
-- 检测命令只读；不修改系统。测试不得执行真实 Scoop/Chocolatey 命令。
+- 外部底座使用 `execFile`/`spawn` + 参数数组；Scoop 的 `.cmd` 通过固定的 `cmd.exe /d /s /c scoop ...` 包装，参数先做安全字符校验。
+- Chocolatey 与 Daidai `machine` scope 需要管理员权限；实现时必须逐次明确 UAC，不默认以管理员启动整个应用。
+- Daidai 直装未来必须校验官方来源、版本与哈希/签名；不得信任清单里的任意 URL。
+- 检测命令只读；不修改系统。测试不得执行真实 Scoop/Chocolatey 命令，也不得执行真实 Daidai 下载/安装。
 - 包名、版本和体积的示例数据不得与真实探测结果混用。
 
 ## 风险与待验证
 
-- 上述 Chocolatey/Scoop 包名需要真机校验；当前开发机两者都未安装。
-- 中国网络下 `get.scoop.sh`、`community.chocolatey.org`、bucket 源可能较慢；一键安装需要镜像/代理策略。
-- Chocolatey 的 UAC 与用户取消路径需要专门验收。
+- Daidai 的 manifest、下载地址、哈希、静默参数与安装引擎尚未实现；当前引用只是候选键。
+- 外部包名需要真机校验；当前开发机 Scoop/Chocolatey 都未安装。
+- 中国网络下 `get.scoop.sh`、`community.chocolatey.org`、bucket/官方下载源可能较慢；一键安装需要镜像/代理策略。
+- Chocolatey 与 Daidai `machine` scope 的 UAC 与用户取消路径需要专门验收。
 - 真实已安装状态接入后，软件列表的示例“已安装”必须整体替换，不能保留混合状态。
 - 单项覆盖的 UI 尚未实现；本轮只落地解析器与数据模型。
 
 ## 后果
 
-- 软件目录从单一 `installed` 状态扩展为 provider → 包引用 + 默认 provider。
-- 新增共享类型、主进程 provider、IPC 与设置页检测；安装引擎仍待实现。
+- 软件目录从单一 `installed` 状态扩展为 provider → 包引用 + 默认 provider；Daidai 是第三类内置 provider。
+- 新增共享类型、主进程 Daidai provider、检测上下文、设置页第三个底座与测试；安装引擎仍待实现。
+- auto 永不选择 Daidai；强制/手动选择 Daidai 时按每个包的 scope 标记是否需要 UAC。
 - 强制选择某 provider 时，缺少对应包会被明确标为不可用，而不是静默换源。
 
 ## 实现状态
 
-- 2026-11-29：共享契约/解析器、Scoop/Chocolatey 只读检测、IPC、preload API、设置页、列表底座徽标与单元测试已完成。
-- 未实现：安装/卸载/升级执行、应用内一键安装底座、UAC 流程、真实已安装状态接入、单项覆盖 UI。
-- 计划与验收：`docs/plans/2026-11-29-package-manager-contract.md`、`docs/reports/2026-11-29-package-manager-contract.md`。
-- 2026-11-29：生产构建 inspector 设置页 0 FAIL / 0 WARN，环境页 0 FAIL / 1 WARN（元信息字号）；Electron 检测 IPC 待真机截图。
+- 2026-11-29：Scoop/Chocolatey 契约、只读检测、IPC、设置页、列表徽标与单测已完成。
+- 2026-11-29：Daidai provider 契约、`DaidaiPackageRef`、内置只读状态、`installed.json` 解析、设置偏好/状态、列表徽标与单测已完成。
+- 未实现：Daidai manifest/下载/哈希/静默安装/解压、外部底座一键安装、UAC 流程、真实已安装状态接入、单项覆盖 UI。
+- 计划与验收：`docs/plans/2026-11-29-package-manager-contract.md`、`docs/reports/2026-11-29-package-manager-contract.md`、`docs/plans/2026-11-29-daidai-provider.md`、`docs/reports/2026-11-29-daidai-provider.md`。
+- 2026-11-29：生产构建 inspector 设置页 0 FAIL / 0 WARN，环境页 0 FAIL / 1 WARN（元信息字号）；Electron 内置检测状态待真机截图。

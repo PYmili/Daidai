@@ -1,4 +1,4 @@
-import type { PackageProviderId, PackageRef } from '@shared/package-managers'
+import type { PackageRefs } from '@shared/package-managers'
 
 export type SoftwareCategoryId = 'runtime' | 'toolchain' | 'editor' | 'container' | 'build'
 
@@ -16,9 +16,9 @@ export interface SoftwareItem {
   readonly downloadMb: number
   readonly installMb: number
   readonly installed: boolean
-  readonly packages: Partial<Record<PackageProviderId, PackageRef>>
-  readonly defaultProvider: PackageProviderId
-  readonly providerOverride?: PackageProviderId
+  readonly packages: PackageRefs
+  readonly defaultProvider: 'scoop' | 'chocolatey'
+  readonly providerOverride?: 'scoop' | 'chocolatey' | 'daidai'
 }
 
 /**
@@ -26,6 +26,8 @@ export interface SoftwareItem {
  * 接入真实数据后，用主进程返回的软件清单替换此文件。
  *
  * 包名是候选映射；执行真实安装前必须用 `scoop info` / `choco info` 校验。
+ * Daidai 引用是计划中的内置清单键；真实 manifest、下载地址、哈希与安装引擎尚未接入。
+ * Daidai 不参与自动映射，仅在全局偏好或单项覆盖中手动选择。
  */
 export const SOFTWARE_CATEGORIES: readonly SoftwareCategory[] = [
   { id: 'runtime', label: '运行时' },
@@ -48,7 +50,8 @@ export const SOFTWARE_CATALOG: readonly SoftwareItem[] = [
     defaultProvider: 'scoop',
     packages: {
       scoop: { id: 'nodejs-lts' },
-      chocolatey: { id: 'nodejs-lts' }
+      chocolatey: { id: 'nodejs-lts' },
+      daidai: { id: 'nodejs-lts', strategy: 'portable', scope: 'user' }
     }
   },
   {
@@ -63,7 +66,8 @@ export const SOFTWARE_CATALOG: readonly SoftwareItem[] = [
     defaultProvider: 'scoop',
     packages: {
       scoop: { id: 'python' },
-      chocolatey: { id: 'python' }
+      chocolatey: { id: 'python' },
+      daidai: { id: 'python', strategy: 'installer', scope: 'user' }
     }
   },
   {
@@ -78,7 +82,8 @@ export const SOFTWARE_CATALOG: readonly SoftwareItem[] = [
     defaultProvider: 'scoop',
     packages: {
       scoop: { id: 'dotnet-sdk' },
-      chocolatey: { id: 'dotnet-sdk' }
+      chocolatey: { id: 'dotnet-sdk' },
+      daidai: { id: 'dotnet-sdk', strategy: 'installer', scope: 'machine' }
     }
   },
   {
@@ -93,7 +98,8 @@ export const SOFTWARE_CATALOG: readonly SoftwareItem[] = [
     defaultProvider: 'scoop',
     packages: {
       scoop: { id: 'git' },
-      chocolatey: { id: 'git' }
+      chocolatey: { id: 'git' },
+      daidai: { id: 'git', strategy: 'installer', scope: 'user' }
     }
   },
   {
@@ -108,7 +114,8 @@ export const SOFTWARE_CATALOG: readonly SoftwareItem[] = [
     defaultProvider: 'scoop',
     packages: {
       scoop: { id: 'pnpm' },
-      chocolatey: { id: 'pnpm' }
+      chocolatey: { id: 'pnpm' },
+      daidai: { id: 'pnpm', strategy: 'portable', scope: 'user' }
     }
   },
   {
@@ -123,7 +130,8 @@ export const SOFTWARE_CATALOG: readonly SoftwareItem[] = [
     defaultProvider: 'scoop',
     packages: {
       scoop: { id: 'uv' },
-      chocolatey: { id: 'uv' }
+      chocolatey: { id: 'uv' },
+      daidai: { id: 'uv', strategy: 'portable', scope: 'user' }
     }
   },
   {
@@ -138,7 +146,8 @@ export const SOFTWARE_CATALOG: readonly SoftwareItem[] = [
     defaultProvider: 'scoop',
     packages: {
       scoop: { id: 'vscode', bucket: 'extras' },
-      chocolatey: { id: 'vscode' }
+      chocolatey: { id: 'vscode' },
+      daidai: { id: 'vscode', strategy: 'installer', scope: 'user' }
     }
   },
   {
@@ -153,7 +162,8 @@ export const SOFTWARE_CATALOG: readonly SoftwareItem[] = [
     defaultProvider: 'scoop',
     packages: {
       scoop: { id: 'windows-terminal', bucket: 'extras' },
-      chocolatey: { id: 'microsoft-windows-terminal' }
+      chocolatey: { id: 'microsoft-windows-terminal' },
+      daidai: { id: 'windows-terminal', strategy: 'installer', scope: 'user' }
     }
   },
   {
@@ -168,7 +178,8 @@ export const SOFTWARE_CATALOG: readonly SoftwareItem[] = [
     defaultProvider: 'scoop',
     packages: {
       scoop: { id: 'pwsh' },
-      chocolatey: { id: 'powershell-core' }
+      chocolatey: { id: 'powershell-core' },
+      daidai: { id: 'powershell', strategy: 'installer', scope: 'machine' }
     }
   },
   {
@@ -182,7 +193,8 @@ export const SOFTWARE_CATALOG: readonly SoftwareItem[] = [
     installed: false,
     defaultProvider: 'chocolatey',
     packages: {
-      chocolatey: { id: 'docker-desktop' }
+      chocolatey: { id: 'docker-desktop' },
+      daidai: { id: 'docker-desktop', strategy: 'installer', scope: 'machine' }
     }
   },
   {
@@ -196,7 +208,8 @@ export const SOFTWARE_CATALOG: readonly SoftwareItem[] = [
     installed: false,
     defaultProvider: 'chocolatey',
     packages: {
-      chocolatey: { id: 'postgresql' }
+      chocolatey: { id: 'postgresql' },
+      daidai: { id: 'postgresql', strategy: 'installer', scope: 'machine' }
     }
   },
   {
@@ -211,7 +224,8 @@ export const SOFTWARE_CATALOG: readonly SoftwareItem[] = [
     defaultProvider: 'chocolatey',
     packages: {
       scoop: { id: 'redis' },
-      chocolatey: { id: 'redis' }
+      chocolatey: { id: 'redis' },
+      daidai: { id: 'redis', strategy: 'portable', scope: 'user' }
     }
   },
   {
@@ -226,7 +240,8 @@ export const SOFTWARE_CATALOG: readonly SoftwareItem[] = [
     defaultProvider: 'scoop',
     packages: {
       scoop: { id: 'cmake' },
-      chocolatey: { id: 'cmake' }
+      chocolatey: { id: 'cmake' },
+      daidai: { id: 'cmake', strategy: 'portable', scope: 'user' }
     }
   },
   {
@@ -241,7 +256,8 @@ export const SOFTWARE_CATALOG: readonly SoftwareItem[] = [
     defaultProvider: 'scoop',
     packages: {
       scoop: { id: 'ninja' },
-      chocolatey: { id: 'ninja' }
+      chocolatey: { id: 'ninja' },
+      daidai: { id: 'ninja', strategy: 'portable', scope: 'user' }
     }
   }
 ]

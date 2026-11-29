@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { app, ipcMain } from 'electron'
 import { IPC_CHANNELS } from '@shared/ipc'
 import {
   isPackageProviderId,
@@ -6,15 +6,27 @@ import {
   type ProviderInstalledPackages
 } from '@shared/package-managers'
 import type { Result } from '@shared/result'
-import { detectPackageManagers, listInstalledPackages } from '../services/package-managers'
+import {
+  detectPackageManagers,
+  listInstalledPackages,
+  type PackageManagerDetectionContext
+} from '../services/package-managers'
 import { toErrorMessage } from '../services/package-managers/command'
+import { getDaidaiStorePath } from '../services/package-managers/daidai'
+
+function detectionContext(): PackageManagerDetectionContext {
+  return {
+    daidaiVersion: app.getVersion(),
+    daidaiStorePath: getDaidaiStorePath(app.getPath('userData'))
+  }
+}
 
 export function registerPackageManagerIpcHandlers(): void {
   ipcMain.handle(
     IPC_CHANNELS.packageManagersDetect,
     async (): Promise<Result<PackageManagersDetection>> => {
       try {
-        return { ok: true, data: await detectPackageManagers() }
+        return { ok: true, data: await detectPackageManagers(detectionContext()) }
       } catch (error) {
         return {
           ok: false,
@@ -35,7 +47,7 @@ export function registerPackageManagerIpcHandlers(): void {
       }
 
       try {
-        return { ok: true, data: await listInstalledPackages(provider) }
+        return { ok: true, data: await listInstalledPackages(provider, detectionContext()) }
       } catch (error) {
         return {
           ok: false,
