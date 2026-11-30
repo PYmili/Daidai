@@ -63,7 +63,7 @@
 - 真实脚本只读验证：宿主机 `readWindowsInventory()` 返回 `error: null`，卸载表/App Paths/开始菜单条目均非空
 - 既有失败基线：`main` 历史记录为 21 文件 / 90 用例通过；本分支新增测试后 26 文件 / 156 用例全部通过，无既有失败
 - 压测：未运行（桌面单用户只读扫描，无并发/吞吐目标）；替代证据：PowerShell 单次查询、`mapLimit` 并发上限、证据条数上限与失败降级单测
-- GitHub Actions：CI #19（d54bd55）`check` 通过、`e2e` 进行中；最新 d747e26 触发后续 CI，结果在合并前补充
+- GitHub Actions：CI #22（6680749）与 CI #23（dfe19e0）`check` + Electron E2E + Windows 便携版全部成功
 
 ## 发现的问题
 
@@ -78,9 +78,9 @@
 
 - PR：#6 https://github.com/PYmili/Daidai/pull/6
 - Issue：#5 https://github.com/PYmili/Daidai/issues/5
-- 平台门禁：待推送后填写
-- merge commit：待填写
-- 计划/报告状态：验收中（M1–M4 已实现，M5 审查/合并中）
+- 平台门禁：GitHub Actions `check` + Electron E2E + Windows 便携版全部成功（CI #23）
+- merge commit：`ff58679bf5f973c890bacd8b63f965d2056864eb`
+- 计划/报告状态：已合并
 
 ## 未验证 / 限制
 

@@ -2,8 +2,8 @@
 
 > 分支：`feature/installed-software-detection`
 > 基线：`main @ d3f54fb`（工作区干净）
-> 状态：验收中（M1–M4 已实现，M5 待验收）
-> 结果：`docs/reports/2026-11-30-installed-software-detection.md`（验收中）
+> 状态：已合并
+> 结果：`docs/reports/2026-11-30-installed-software-detection.md` · PR #6 · merge commit `ff58679`
 
 ## 1. 目标
 
@@ -127,7 +127,7 @@ export interface EnvironmentScan {
 | M2   | PowerShell inventory、解析/匹配服务、scan 合并            | 已实现 | 子代理 A（主进程）    | `installed-apps.ts`、`scan.ts` + spec      |
 | M3   | 环境列表/逐项设置/就绪度来源文案与证据展示                | 已实现 | 子代理 B（渲染器）    | 组件/store + spec                          |
 | M4   | E2E 夹具、Playwright 用例、README/CLAUDE/TESTING/设计文档 | 已实现 | 子代理 C（测试/文档） | fixtures/app.spec/docs                     |
-| M5   | UI 调试、验收截图、独立审查、修复、PR/合并                | 待验收 | 主代理 + 审查子代理   | 截图、报告、PR                             |
+| M5   | UI 调试、验收截图、独立审查、修复、PR/合并                | 已完成 | 主代理 + 审查子代理   | 截图、报告、PR                             |
 
 ## 5. 测试 / 压测 / 验收
 
@@ -205,6 +205,6 @@ export interface EnvironmentScan {
 
 ## 8. 跟踪链接
 
-- PR：待创建
-- Issue：待创建（如需要）
-- 平台门禁：GitHub Actions `check` + `e2e`
+- PR：#6 https://github.com/PYmili/Daidai/pull/6
+- Issue：#5 https://github.com/PYmili/Daidai/issues/5
+- 平台门禁：GitHub Actions `check` + `e2e` + Windows 便携版（CI #23 成功）
