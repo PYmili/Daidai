@@ -5,6 +5,7 @@
   "description": "Daidai — Windows 开发环境一键配置工具",
   "main": "./out/main/index.js",
   "author": "PYmili",
+  "license": "GPL-3.0-only",
   "homepage": "https://github.com/PYmili/Daidai",
   "repository": {
     "type": "git",

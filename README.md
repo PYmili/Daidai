@@ -145,6 +145,14 @@ docs/testing/              VMware Windows 11 手动验收手册
 - 完善 Windows 代码签名与自动更新。
 - 便携版数据仍使用 Electron 默认 `%APPDATA%`，不是完全数据便携。
 
+## 开源协议
+
+本项目采用 GNU General Public License v3.0 only（`GPL-3.0-only`）授权。完整条款见 [LICENSE](LICENSE)。
+
+Copyright (C) 2026 PYmili
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, version 3.
+
 ## 文档
 
 - 包管理底座决策：`docs/decisions/0001-package-managers.md`
