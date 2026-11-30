@@ -25,9 +25,9 @@ const scanUnavailable = computed(() => !managerStore.detectionAvailable && !mana
     >
       <span aria-hidden="true"></span>
       <span>软件</span>
-      <span>底座</span>
+      <span>安装底座</span>
       <span>版本</span>
-      <span>状态</span>
+      <span>状态 / 来源</span>
       <span class="sr-only">设置</span>
     </div>
 
@@ -86,7 +86,8 @@ const scanUnavailable = computed(() => !managerStore.detectionAvailable && !mana
     </section>
 
     <p class="mt-4 text-[12px] leading-relaxed text-muted">
-      已安装状态来自 Scoop/Chocolatey 列表与可执行文件探测；安装前会逐项校验包名与底座。
+      已安装状态来自包管理器列表、PATH、Windows 卸载注册表、App
+      Paths、开始菜单与已知安装目录；点开逐项设置查看检测依据。
     </p>
   </div>
 </template>

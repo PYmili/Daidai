@@ -134,7 +134,6 @@ const SOFTWARE_ITEMS: readonly SoftwareItemSeed[] = [
       scoop: { id: 'dotnet-sdk' },
       chocolatey: { id: 'dotnet-sdk' }
     },
-    probe: 'dotnet',
     tags: ['csharp', 'fsharp']
   },
   {
@@ -491,8 +490,7 @@ const SOFTWARE_ITEMS: readonly SoftwareItemSeed[] = [
     categoryId: 'container',
     packages: {
       chocolatey: { id: 'docker-desktop' }
-    },
-    probe: 'docker'
+    }
   },
   {
     id: 'podman-desktop',
@@ -502,8 +500,7 @@ const SOFTWARE_ITEMS: readonly SoftwareItemSeed[] = [
     packages: {
       scoop: { id: 'podman-desktop', bucket: 'extras' },
       chocolatey: { id: 'podman-desktop' }
-    },
-    probe: 'podman'
+    }
   },
   {
     id: 'kubectl',

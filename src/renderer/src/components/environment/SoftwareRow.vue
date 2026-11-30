@@ -4,6 +4,7 @@ import { Lock, SlidersHorizontal } from 'lucide-vue-next'
 import { Checkbox } from '@/components/ui/checkbox'
 import { StatusMark } from '@/components/ui/status-mark'
 import { Button } from '@/components/ui/button'
+import { detectionSourceWithProvider, sortDetectionEvidence } from '@shared/detection'
 import type { SoftwareItem } from '@shared/catalog'
 import type { InstalledSoftware } from '@shared/environment-scan'
 import type { PackageProviderId, PackageResolution } from '@shared/package-managers'
@@ -32,21 +33,15 @@ const PROVIDER_LABELS: Record<PackageProviderId, string> = {
 
 const isInstalled = computed(() => props.installed.length > 0)
 
-const installedPrimary = computed(
-  () => props.installed.find((entry) => entry.provider !== null) ?? props.installed[0] ?? null
+const installedEvidence = computed(() =>
+  sortDetectionEvidence(props.installed.flatMap((entry) => entry.evidence))
 )
 
-const installedVersion = computed(
-  () => props.installed.find((entry) => entry.version !== null)?.version ?? null
-)
+const primaryEvidence = computed(() => installedEvidence.value[0] ?? null)
 
-const installedProviderLabel = computed(() => {
-  const entry = installedPrimary.value
-  if (entry === null) {
-    return null
-  }
-
-  return entry.provider === null ? '未托管' : PROVIDER_LABELS[entry.provider]
+const installedVersion = computed(() => {
+  const entryVersion = props.installed.find((entry) => entry.version !== null)?.version ?? null
+  return entryVersion ?? primaryEvidence.value?.version ?? null
 })
 
 const providerLabel = computed(() =>
@@ -94,9 +89,34 @@ const statusLabel = computed(() => {
     return '未安装'
   }
 
-  return installedProviderLabel.value === '未托管'
-    ? '已安装（未托管）'
-    : `已安装 · ${installedProviderLabel.value ?? ''}`
+  const primary = primaryEvidence.value
+  return primary === null
+    ? '已安装'
+    : `已安装 · ${detectionSourceWithProvider(primary.source, primary.provider)}`
+})
+
+const statusTitle = computed(() => {
+  const primary = primaryEvidence.value
+  if (primary === null) {
+    return undefined
+  }
+
+  const sourceLabel = detectionSourceWithProvider(primary.source, primary.provider)
+  const nameAndVersion = [primary.name, primary.version]
+    .filter((part): part is string => part !== null && part !== '')
+    .join(' ')
+  const segments = [nameAndVersion === '' ? sourceLabel : `${sourceLabel}：${nameAndVersion}`]
+
+  if (primary.path !== null && primary.path !== '') {
+    segments.push(primary.path)
+  }
+
+  const extraCount = installedEvidence.value.length - 1
+  if (extraCount > 0) {
+    segments.push(`另有 ${extraCount} 条依据`)
+  }
+
+  return segments.join(' · ')
 })
 
 const statusTone = computed<'positive' | 'muted'>(() => (isInstalled.value ? 'positive' : 'muted'))
@@ -141,12 +161,10 @@ function openSettings(): void {
         {{ props.item.description }}
       </p>
       <div
-        class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted md:hidden"
+        class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted md:hidden"
       >
         <span class="font-mono">{{ versionText }}</span>
-        <span aria-hidden="true">·</span>
-        <StatusMark :label="statusLabel" :tone="statusTone" />
-        <span aria-hidden="true">·</span>
+        <StatusMark :label="statusLabel" :tone="statusTone" :title="statusTitle" />
         <span
           class="inline-flex items-center gap-1"
           :class="providerUnavailable ? 'text-warning' : 'text-muted'"
@@ -179,8 +197,8 @@ function openSettings(): void {
       {{ versionText }}
     </span>
 
-    <div class="hidden md:block">
-      <StatusMark :label="statusLabel" :tone="statusTone" />
+    <div class="hidden min-w-0 md:block">
+      <StatusMark :label="statusLabel" :tone="statusTone" truncate :title="statusTitle" />
     </div>
 
     <Button

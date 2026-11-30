@@ -123,6 +123,18 @@ export const useEnvironmentStore = defineStore('environment', () => {
     () => SOFTWARE_CATALOG.filter((item) => isInstalled(item.id)).length
   )
 
+  const unmanagedCount = computed(() => {
+    let count = 0
+
+    for (const entries of managerStore.installedByItem.values()) {
+      if (!entries.some((entry) => entry.provider !== null)) {
+        count += 1
+      }
+    }
+
+    return count
+  })
+
   const missingCount = computed(() => SOFTWARE_CATALOG.length - installedCount.value)
 
   const filterCounts = computed<Record<StatusFilter, number>>(() => ({
@@ -291,6 +303,7 @@ export const useEnvironmentStore = defineStore('environment', () => {
     selectedEntries,
     selectedCount,
     installedCount,
+    unmanagedCount,
     missingCount,
     filterCounts,
     filteredItems,

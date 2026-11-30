@@ -1,0 +1,201 @@
+// @vitest-environment node
+
+import { describe, expect, it } from 'vitest'
+import { SOFTWARE_CATALOG, findSoftwareItem } from './catalog'
+import type { DetectionEvidence } from './environment-scan'
+import {
+  DETECTION_RULES,
+  containsNameToken,
+  detectionRuleFor,
+  detectionSourcePriority,
+  matchesDetectedName,
+  matchesDetectedPublisher,
+  normalizeDetectionName,
+  primaryDetectionEvidence,
+  sortDetectionEvidence,
+  type ResolvedDetectionRule
+} from './detection'
+
+function ruleFor(itemId: string): ResolvedDetectionRule {
+  const item = findSoftwareItem(itemId)
+
+  if (item === undefined) {
+    throw new Error(`软件目录缺少条目：${itemId}`)
+  }
+
+  return detectionRuleFor(item)
+}
+
+describe('detection name normalization', () => {
+  it('normalizes case, trademarks, punctuation and diacritics', () => {
+    expect(normalizeDetectionName('  Microsoft® Visual Studio Code™ (User) ')).toBe(
+      'microsoft visual studio code user'
+    )
+    expect(normalizeDetectionName('Café+')).toBe('cafe')
+    expect(normalizeDetectionName('数据库 客户端')).toBe('数据库 客户端')
+  })
+
+  it('matches whole token sequences only', () => {
+    expect(containsNameToken('visual studio code', 'visual studio code')).toBe(true)
+    expect(containsNameToken('microsoft visual studio code user', 'visual studio code')).toBe(true)
+    expect(containsNameToken('visual studio code', 'code')).toBe(true)
+    expect(containsNameToken('visualstudio code', 'visual studio')).toBe(false)
+    expect(containsNameToken('codeeditor', 'code')).toBe(false)
+    expect(containsNameToken('', 'code')).toBe(false)
+  })
+})
+
+describe('detection name matching', () => {
+  it('matches VS Code stable but excludes Insiders', () => {
+    const rule = ruleFor('vscode')
+
+    expect(
+      matchesDetectedName(
+        'Microsoft Visual Studio Code (User)',
+        rule.uninstallNames,
+        rule.uninstallExcludes
+      )
+    ).toBe(true)
+    expect(
+      matchesDetectedName(
+        'Microsoft Visual Studio Code Insiders',
+        rule.uninstallNames,
+        rule.uninstallExcludes
+      )
+    ).toBe(false)
+  })
+
+  it('excludes sibling MySQL products from MySQL Server', () => {
+    const rule = ruleFor('mysql')
+
+    expect(
+      matchesDetectedName('MySQL Server 8.0', rule.uninstallNames, rule.uninstallExcludes)
+    ).toBe(true)
+
+    for (const name of [
+      'MySQL Shell',
+      'MySQL Installer',
+      'MySQL Installer - Community',
+      'MySQL Workbench 8.0 CE',
+      'MySQL Router 8.0'
+    ]) {
+      expect(matchesDetectedName(name, rule.uninstallNames, rule.uninstallExcludes)).toBe(false)
+    }
+  })
+
+  it('excludes MongoDB Compass from MongoDB Server', () => {
+    const rule = ruleFor('mongodb')
+
+    expect(
+      matchesDetectedName('MongoDB Server 8.0', rule.uninstallNames, rule.uninstallExcludes)
+    ).toBe(true)
+    expect(
+      matchesDetectedName('MongoDB Compass', rule.uninstallNames, rule.uninstallExcludes)
+    ).toBe(false)
+  })
+
+  it('does not conflate Windows PowerShell with PowerShell 7', () => {
+    const rule = ruleFor('powershell')
+
+    expect(
+      matchesDetectedName('PowerShell 7-x64', rule.uninstallNames, rule.uninstallExcludes)
+    ).toBe(true)
+    expect(
+      matchesDetectedName('Windows PowerShell', rule.uninstallNames, rule.uninstallExcludes)
+    ).toBe(false)
+    expect(
+      matchesDetectedName('Windows PowerShell ISE', rule.uninstallNames, rule.uninstallExcludes)
+    ).toBe(false)
+  })
+
+  it('does not conflate Windows Notepad with Notepad++', () => {
+    const rule = ruleFor('notepadpp')
+
+    expect(
+      matchesDetectedName('Notepad++ (64-bit x64)', rule.uninstallNames, rule.uninstallExcludes)
+    ).toBe(true)
+    expect(
+      matchesDetectedName('Windows Notepad', rule.uninstallNames, rule.uninstallExcludes)
+    ).toBe(false)
+  })
+})
+
+describe('publisher matching', () => {
+  it('requires publishers for short names and accepts token boundaries', () => {
+    expect(matchesDetectedPublisher('Voidtools', ['voidtools'])).toBe(true)
+    expect(matchesDetectedPublisher('Anysphere, Inc.', ['anysphere'])).toBe(true)
+    expect(matchesDetectedPublisher('Microsoft Corporation', ['anysphere'])).toBe(false)
+    expect(matchesDetectedPublisher(null, ['voidtools'])).toBe(false)
+    expect(matchesDetectedPublisher(null, [])).toBe(true)
+  })
+})
+
+describe('detection rules', () => {
+  it('keys every rule by an existing catalog item', () => {
+    const catalogIds = new Set(SOFTWARE_CATALOG.map((item) => item.id))
+
+    for (const key of Object.keys(DETECTION_RULES)) {
+      expect(catalogIds.has(key)).toBe(true)
+    }
+  })
+
+  it('keeps Node LTS/Current from matching uninstall registry entries', () => {
+    for (const itemId of ['node-lts', 'node-current']) {
+      const rule = ruleFor(itemId)
+
+      expect(rule.uninstallNames).toEqual([])
+      expect(matchesDetectedName('Node.js', rule.uninstallNames, rule.uninstallExcludes)).toBe(
+        false
+      )
+    }
+  })
+
+  it('orders sources from most to least authoritative', () => {
+    const sources = [
+      'package-manager',
+      'uninstall-registry',
+      'app-paths',
+      'executable',
+      'start-menu',
+      'known-path'
+    ] as const
+    const priorities = sources.map((source) => detectionSourcePriority(source))
+
+    expect(priorities).toEqual([...priorities].sort((left, right) => left - right))
+    expect(new Set(priorities).size).toBe(sources.length)
+  })
+
+  it('deduplicates and prioritizes evidence', () => {
+    const evidence: DetectionEvidence[] = [
+      {
+        source: 'known-path',
+        provider: null,
+        name: 'git.exe',
+        version: null,
+        path: 'C:\\Git\\git.exe',
+        detail: null
+      },
+      {
+        source: 'package-manager',
+        provider: 'scoop',
+        name: 'git',
+        version: '2.50.1',
+        path: null,
+        detail: null
+      },
+      {
+        source: 'package-manager',
+        provider: 'scoop',
+        name: 'git',
+        version: '2.50.1',
+        path: null,
+        detail: null
+      }
+    ]
+
+    const sorted = sortDetectionEvidence(evidence)
+
+    expect(sorted).toHaveLength(2)
+    expect(primaryDetectionEvidence(evidence)?.source).toBe('package-manager')
+  })
+})

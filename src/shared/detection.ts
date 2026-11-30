@@ -39,6 +39,8 @@ const DETECTION_RULE_BY_ITEM: Readonly<Record<string, DetectionRule>> = {
     uninstallNames: ['visual studio code'],
     uninstallExcludes: ['insiders'],
     publishers: ['microsoft'],
+    // 只按目标 exe 识别，避免 “Visual Studio Code Insiders” 快捷方式误命中稳定版。
+    shortcutNames: [],
     knownPaths: [
       WINDOWS_APPS`%LOCALAPPDATA%\Programs\Microsoft VS Code\Code.exe`,
       WINDOWS_APPS`%ProgramFiles%\Microsoft VS Code\Code.exe`
@@ -58,6 +60,8 @@ const DETECTION_RULE_BY_ITEM: Readonly<Record<string, DetectionRule>> = {
     uninstallNames: ['notepad'],
     uninstallExcludes: ['windows notepad'],
     publishers: ['notepad++', 'don ho'],
+    // “Notepad++” 与 “Notepad” 规范化后相同，只按 notepad++.exe 目标识别。
+    shortcutNames: [],
     knownPaths: [
       WINDOWS_APPS`%ProgramFiles%\Notepad++\notepad++.exe`,
       WINDOWS_APPS`%ProgramFiles(x86)%\Notepad++\notepad++.exe`
@@ -93,6 +97,8 @@ const DETECTION_RULE_BY_ITEM: Readonly<Record<string, DetectionRule>> = {
     uninstallNames: ['powershell 7'],
     uninstallExcludes: ['windows powershell'],
     publishers: ['microsoft'],
+    // “Windows PowerShell” 的快捷方式目标不是 pwsh.exe，不能按名字回退。
+    shortcutNames: [],
     knownPaths: [WINDOWS_APPS`%ProgramFiles%\PowerShell\7\pwsh.exe`]
   },
   'docker-desktop': {
@@ -114,14 +120,16 @@ const DETECTION_RULE_BY_ITEM: Readonly<Record<string, DetectionRule>> = {
     uninstallNames: ['mysql server'],
     uninstallExcludes: ['mysql shell', 'mysql installer', 'mysql workbench', 'mysql router'],
     publishers: ['oracle'],
-    shortcutNames: ['mysql command line client']
+    // 只按 mysql.exe 目标识别，避免 MySQL Installer/Workbench 快捷方式误命中。
+    shortcutNames: []
   },
   mongodb: {
     executables: ['mongod.exe', 'mongosh.exe'],
     uninstallNames: ['mongodb server'],
     uninstallExcludes: ['mongodb compass'],
     publishers: ['mongodb'],
-    shortcutNames: ['mongodb server']
+    // 只按 mongod/mongosh 目标识别，避免 MongoDB Compass 快捷方式误命中。
+    shortcutNames: []
   },
   postgresql: {
     executables: ['psql.exe'],
@@ -256,9 +264,10 @@ const DETECTION_RULE_BY_ITEM: Readonly<Record<string, DetectionRule>> = {
     ]
   },
   'dotnet-sdk': {
-    executables: ['dotnet.exe'],
+    // dotnet.exe 只证明 runtime；SDK 用 sdk 目录或卸载注册表证明。
+    executables: [],
     uninstallNames: ['microsoft net sdk', 'net sdk', 'dotnet sdk'],
-    knownPaths: [WINDOWS_APPS`%ProgramFiles%\dotnet\dotnet.exe`]
+    knownPaths: [WINDOWS_APPS`%ProgramFiles%\dotnet\sdk`]
   },
   go: {
     executables: ['go.exe'],
@@ -388,14 +397,17 @@ export function detectionRuleFor(item: SoftwareItem): ResolvedDetectionRule {
 
 /** 统一大小写、Unicode 兼容形式、商标符号和标点，保留字母/数字 token。 */
 export function normalizeDetectionName(value: string): string {
-  return value
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLocaleLowerCase('en-US')
-    .replace(/[™®©]/g, ' ')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim()
-    .replace(/\s+/g, ' ')
+  return (
+    value
+      // 必须在 NFKD 之前去掉商标符号，否则 ™ 会分解成 "TM" 并破坏单词边界。
+      .replace(/[™®©]/g, ' ')
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLocaleLowerCase('en-US')
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .trim()
+      .replace(/\s+/g, ' ')
+  )
 }
 
 /** 完整 token 序列匹配；禁止裸子串，避免 Visual Studio 命中 Visual Studio Code。 */
@@ -500,9 +512,7 @@ function evidenceKey(evidence: DetectionEvidence): string {
 }
 
 /** 去重并按显示优先级排序；UI 用第一个作为主来源。 */
-export function sortDetectionEvidence(
-  evidence: readonly DetectionEvidence[]
-): DetectionEvidence[] {
+export function sortDetectionEvidence(evidence: readonly DetectionEvidence[]): DetectionEvidence[] {
   const seen = new Set<string>()
   const unique: DetectionEvidence[] = []
 
@@ -515,8 +525,7 @@ export function sortDetectionEvidence(
   }
 
   return unique.sort((left, right) => {
-    const priority =
-      detectionSourcePriority(left.source) - detectionSourcePriority(right.source)
+    const priority = detectionSourcePriority(left.source) - detectionSourcePriority(right.source)
     if (priority !== 0) {
       return priority
     }

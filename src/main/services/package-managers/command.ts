@@ -3,8 +3,11 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
 const DEFAULT_TIMEOUT_MS = 15_000
+const DEFAULT_POWERSHELL_TIMEOUT_MS = 20_000
 const MAX_BUFFER = 4 * 1024 * 1024
 const POWERSHELL = 'powershell.exe'
+const POWERSHELL_UTF8_PREAMBLE =
+  '[Console]::OutputEncoding = [Text.Encoding]::UTF8; $OutputEncoding = [Text.Encoding]::UTF8; '
 
 export class CommandExecutionError extends Error {
   readonly code: string | number | null
@@ -231,6 +234,23 @@ export function runPowerShellFile(
 }
 
 /**
+ * 执行主进程固定脚本（不接受渲染器输入）。
+ * 使用 UTF-16LE Base64 的 `-EncodedCommand`，避免多行脚本与引号被截断。
+ */
+export function runPowerShellCommand(
+  script: string,
+  timeoutMs = DEFAULT_POWERSHELL_TIMEOUT_MS
+): Promise<string> {
+  const encoded = Buffer.from(`${POWERSHELL_UTF8_PREAMBLE}${script}`, 'utf16le').toString('base64')
+
+  return runCommand(
+    POWERSHELL,
+    ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
+    timeoutMs
+  )
+}
+
+/**
  * 重新读取持久化的用户/系统 PATH，合并到当前进程 PATH。
  * 安装 Scoop/Chocolatey 后，当前进程不会自动获得新 PATH。
  */
@@ -306,7 +326,12 @@ function knownExecutablePaths(name: string): string[] {
   ]
 }
 
-export async function findExecutable(name: string): Promise<string | null> {
+export interface ExecutableMatch {
+  readonly path: string
+  readonly source: 'executable' | 'known-path'
+}
+
+export async function locateExecutable(name: string): Promise<ExecutableMatch | null> {
   try {
     const output = await runCommand('where.exe', [name], 5_000)
     const firstLine = output
@@ -315,7 +340,7 @@ export async function findExecutable(name: string): Promise<string | null> {
       .find((line) => line.length > 0)
 
     if (firstLine !== undefined) {
-      return firstLine
+      return { path: firstLine, source: 'executable' }
     }
   } catch {
     // 继续检查已知安装目录。
@@ -323,9 +348,14 @@ export async function findExecutable(name: string): Promise<string | null> {
 
   for (const candidate of knownExecutablePaths(name)) {
     if (candidate !== '' && existsSync(candidate)) {
-      return candidate
+      return { path: candidate, source: 'known-path' }
     }
   }
 
   return null
+}
+
+export async function findExecutable(name: string): Promise<string | null> {
+  const match = await locateExecutable(name)
+  return match === null ? null : match.path
 }
