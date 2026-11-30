@@ -56,6 +56,6 @@ Daidai 原来的“已安装”判断只有三条来源：
 
 - 新增一次 PowerShell 5.1 只读查询（Uninstall + App Paths + 开始菜单），本机量级约 1–2s；与包管理器列表并行，失败只降级为 `scanWarnings`。
 - PowerShell 使用 `-EncodedCommand`（UTF-16LE Base64）和 UTF-8 输出，避免多行脚本/中文乱码。
-- E2E 通过 `DAIDAI_E2E_DETECTION_FILE` 注入临时清单，并设置 `DAIDAI_E2E_SKIP_EXECUTABLE_PROBE=1`、`DAIDAI_E2E_SKIP_PACKAGE_MANAGER_LISTS=1`，不读取真实注册表/开始菜单/包列表。
+- E2E 通过 `DAIDAI_E2E_DETECTION_FILE` 注入临时清单，并设置 `DAIDAI_E2E_SKIP_EXECUTABLE_PROBE=1`、`DAIDAI_E2E_SKIP_PACKAGE_MANAGER_LISTS=1`、`DAIDAI_E2E_SKIP_KNOWN_PATHS=1`，不读取真实注册表/开始菜单/安装目录/包列表。
 - 已安装状态与“包管理器归属”保持两个维度：系统识别到的软件显示“已安装”，但没有 provider 时不提供应用内升级/卸载。
 - 已知限制：Node LTS/Current 共用 `node.exe`（PATH 探测按 probe 去重，保留目录顺序第一项；包管理器可区分）；注册表残留且安装目录仍存在时可能误判；Appx/便携版可能漏检。

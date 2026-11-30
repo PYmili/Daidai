@@ -33,6 +33,26 @@ const PROVIDER_LABELS: Record<PackageProviderId, string> = {
 
 const isInstalled = computed(() => props.installed.length > 0)
 
+const installedManaged = computed(() => props.installed.some((entry) => entry.provider !== null))
+
+const checkboxTitle = computed<string | undefined>(() => {
+  if (isInstalled.value) {
+    return installedManaged.value
+      ? '已安装项不会重复选中；可在设置中升级或卸载'
+      : '已安装项不会重复选中；该软件不在包管理器中，无法在应用内升级或卸载'
+  }
+
+  if (props.scanPending) {
+    return '正在读取本机安装状态'
+  }
+
+  if (props.scanUnavailable) {
+    return '浏览器预览无法读取本机安装状态'
+  }
+
+  return undefined
+})
+
 const installedEvidence = computed(() =>
   sortDetectionEvidence(props.installed.flatMap((entry) => entry.evidence))
 )
@@ -143,15 +163,7 @@ function openSettings(): void {
       :model-value="props.selected"
       :disabled="isInstalled || props.scanPending || props.scanUnavailable"
       :aria-label="`选择 ${props.item.name}`"
-      :title="
-        isInstalled
-          ? '已安装项不会重复选中；可在设置中升级或卸载'
-          : props.scanPending
-            ? '正在读取本机安装状态'
-            : props.scanUnavailable
-              ? '浏览器预览无法读取本机安装状态'
-              : undefined
-      "
+      :title="checkboxTitle"
       @update:model-value="emit('toggle', props.item.id)"
     />
 

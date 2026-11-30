@@ -108,7 +108,7 @@ export interface EnvironmentScan {
   - `Promise.all` 并行包管理器列表与 Windows inventory。
   - 先写包管理器命中，再合并 Windows 命中，最后只对仍未命中的条目做 `locateExecutable`。
   - 包管理器证据、Windows 证据、PATH/已知目录路径都写入 `Evidence` 列表。
-  - 扫描结果 `checkedAt` 保持不变；E2E 可通过 `DAIDAI_E2E_SKIP_EXECUTABLE_PROBE=1` 跳过 `where.exe`、`DAIDAI_E2E_SKIP_PACKAGE_MANAGER_LISTS=1` 跳过包列表，保证夹具结果确定性。
+  - 扫描结果 `checkedAt` 保持不变；E2E 可通过 `DAIDAI_E2E_SKIP_EXECUTABLE_PROBE=1` 跳过 `where.exe`、`DAIDAI_E2E_SKIP_PACKAGE_MANAGER_LISTS=1` 跳过包列表、`DAIDAI_E2E_SKIP_KNOWN_PATHS=1` 跳过真实安装目录，保证夹具结果确定性。
 
 ### 3.4 安全与权限
 

@@ -131,7 +131,7 @@ docs/testing/              VMware Windows 11 手动验收手册
 
 - Vitest 覆盖目录完整性/包引用安全、provider 解析、安装计划、命令构造（版本/全局/提权）、镜像内容生成与冲突、环境变量校验、配置方案 schema、日志筛选/轮转，以及渲染器 store/组件。
 - Playwright Electron E2E 覆盖真实扫描、选择与安装确认、逐项设置校验、设置页底座状态、镜像源临时写入/恢复、环境变量新增/删除与运行记录、配置方案保存/应用/删除、390 宽度无横向滚动与矮视口弹窗滚动。
-- E2E 使用临时 `APPDATA`/`LOCALAPPDATA`/`USERPROFILE`/`HOME`、`DAIDAI_USER_DATA_DIR`、`DAIDAI_E2E_ENV_FILE` 与 `DAIDAI_E2E_DETECTION_FILE`（默认空检测清单，夹具路径以 `__E2E_ROOT__` 开头）隔离用户配置与注册表/开始菜单夹具，并通过 `DAIDAI_E2E_SKIP_EXECUTABLE_PROBE=1` 与 `DAIDAI_E2E_SKIP_PACKAGE_MANAGER_LISTS=1` 让结果确定；不写真实用户配置，不读取真实注册表/开始菜单，不执行真实安装/UAC。
+- E2E 使用临时 `APPDATA`/`LOCALAPPDATA`/`USERPROFILE`/`HOME`、`DAIDAI_USER_DATA_DIR`、`DAIDAI_E2E_ENV_FILE` 与 `DAIDAI_E2E_DETECTION_FILE`（默认空检测清单，夹具路径以 `__E2E_ROOT__` 开头）隔离用户配置与注册表/开始菜单夹具，并通过 `DAIDAI_E2E_SKIP_EXECUTABLE_PROBE=1`、`DAIDAI_E2E_SKIP_PACKAGE_MANAGER_LISTS=1` 与 `DAIDAI_E2E_SKIP_KNOWN_PATHS=1` 让结果确定；不写真实用户配置，不读取真实注册表/开始菜单/安装目录，不执行真实安装/UAC。
 - GitHub Actions 在 Windows Server runner 上执行 `check`（typecheck / lint / test / build）和 `e2e` 两个 job；E2E 通过后构建 Windows x64 便携版，上传 `Daidai-Windows-portable`（exe + `SHA256SUMS.txt`）；E2E 失败时上传 `playwright-artifacts`。
 - 真实安装/UAC/卸载/升级/网络失败/部分失败在 VMware Windows 11 隔离环境按 `docs/testing/vmware-windows11.md` 验收。
 - 完整测试说明：`docs/TESTING.md`；VM 手册：`docs/testing/vmware-windows11.md`。

@@ -15,7 +15,9 @@ const props = defineProps<{
 
 interface EvidenceGroup {
   readonly source: InstalledSource
+  readonly provider: DetectionEvidence['provider']
   readonly evidence: DetectionEvidence
+  readonly extraRecordCount: number
   readonly extraPathCount: number
 }
 
@@ -32,17 +34,18 @@ const primaryLabel = computed(() => {
 })
 
 const groups = computed<EvidenceGroup[]>(() => {
-  const bySource = new Map<InstalledSource, DetectionEvidence[]>()
+  const bySource = new Map<string, DetectionEvidence[]>()
 
   for (const entry of sortedEvidence.value) {
-    const existing = bySource.get(entry.source) ?? []
+    const key = `${entry.source}:${entry.provider ?? ''}`
+    const existing = bySource.get(key) ?? []
     existing.push(entry)
-    bySource.set(entry.source, existing)
+    bySource.set(key, existing)
   }
 
-  return Array.from(bySource.entries())
+  return Array.from(bySource.values())
     .slice(0, 6)
-    .flatMap(([source, entries]) => {
+    .flatMap((entries) => {
       const first = entries[0]
       if (first === undefined) {
         return []
@@ -57,7 +60,15 @@ const groups = computed<EvidenceGroup[]>(() => {
       )
       const extraPathCount = paths.size - (representative.path ? 1 : 0)
 
-      return [{ source, evidence: representative, extraPathCount: Math.max(0, extraPathCount) }]
+      return [
+        {
+          source: representative.source,
+          provider: representative.provider,
+          evidence: representative,
+          extraRecordCount: entries.length - 1,
+          extraPathCount: Math.max(0, extraPathCount)
+        }
+      ]
     })
 })
 
@@ -98,10 +109,14 @@ const triggerLabel = computed(() =>
       </p>
 
       <div v-if="groups.length > 0" class="mt-2 divide-y divide-rule">
-        <div v-for="group in groups" :key="group.source" class="py-2 first:pt-0 last:pb-0">
+        <div
+          v-for="group in groups"
+          :key="`${group.source}:${group.provider ?? ''}`"
+          class="py-2 first:pt-0 last:pb-0"
+        >
           <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
             <span class="text-[13px] text-ink">
-              {{ detectionSourceWithProvider(group.source, group.evidence.provider) }}
+              {{ detectionSourceWithProvider(group.source, group.provider) }}
             </span>
             <span v-if="group.evidence.name" class="text-[12px] break-words text-muted">
               {{ group.evidence.name }}
@@ -109,8 +124,11 @@ const triggerLabel = computed(() =>
             <span v-if="group.evidence.version" class="font-mono text-[12px] text-muted">
               <span class="sr-only">版本 </span>{{ group.evidence.version }}
             </span>
-            <span v-if="group.extraPathCount > 0" class="text-[11px] text-muted">
-              另有 {{ group.extraPathCount }} 条路径
+            <span
+              v-if="group.extraRecordCount > 0 || group.extraPathCount > 0"
+              class="text-[11px] text-muted"
+            >
+              另有 {{ Math.max(group.extraRecordCount, group.extraPathCount) }} 条记录
             </span>
           </div>
           <p

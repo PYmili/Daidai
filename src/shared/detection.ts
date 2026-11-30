@@ -127,8 +127,14 @@ const DETECTION_RULE_BY_ITEM: Readonly<Record<string, DetectionRule>> = {
   },
   mongodb: {
     executables: ['mongod.exe', 'mongosh.exe'],
-    uninstallNames: ['mongodb server'],
-    uninstallExcludes: ['mongodb compass'],
+    // 官方 MSI 的 DisplayName 形如 "MongoDB 4.2.8 2008R2Plus SSL (64 bit)"。
+    uninstallNames: ['mongodb'],
+    uninstallExcludes: [
+      'mongodb compass',
+      'mongodb shell',
+      'mongodb tools',
+      'mongodb database tools'
+    ],
     publishers: ['mongodb'],
     // 只按 mongod/mongosh 目标识别，避免 MongoDB Compass 快捷方式误命中。
     shortcutNames: []
@@ -263,13 +269,17 @@ const DETECTION_RULE_BY_ITEM: Readonly<Record<string, DetectionRule>> = {
       'java se development kit',
       'java tm se development kit',
       'jdk'
-    ]
+    ],
+    uninstallExcludes: ['jdk mission control']
   },
   'dotnet-sdk': {
     // dotnet.exe 只证明 runtime；SDK 用 sdk 目录或卸载注册表证明。
     executables: [],
     uninstallNames: ['microsoft net sdk', 'net sdk', 'dotnet sdk'],
-    knownPaths: [WINDOWS_APPS`%ProgramFiles%\dotnet\sdk`]
+    knownPaths: [
+      WINDOWS_APPS`%ProgramFiles%\dotnet\sdk`,
+      WINDOWS_APPS`%LOCALAPPDATA%\Microsoft\dotnet\sdk`
+    ]
   },
   go: {
     executables: ['go.exe'],
@@ -287,6 +297,8 @@ const DETECTION_RULE_BY_ITEM: Readonly<Record<string, DetectionRule>> = {
   git: {
     executables: ['git.exe'],
     uninstallNames: ['git'],
+    uninstallExcludes: ['git extensions'],
+    shortcutNames: ['git bash', 'git cmd', 'git gui'],
     knownPaths: [
       WINDOWS_APPS`%ProgramFiles%\Git\cmd\git.exe`,
       WINDOWS_APPS`%LOCALAPPDATA%\Programs\Git\cmd\git.exe`
@@ -339,13 +351,35 @@ const DETECTION_RULE_BY_ITEM: Readonly<Record<string, DetectionRule>> = {
     knownPaths: [WINDOWS_APPS`%LOCALAPPDATA%\Google\Cloud SDK\google-cloud-sdk\bin\gcloud.cmd`]
   },
   'node-lts': {
-    // Node LTS/Current 共用 node.exe，不能仅凭 PATH/注册表同时点亮两项。
+    // Node LTS/Current 共用 node.exe，不能仅凭 PATH/注册表/快捷方式同时点亮两项。
     probeOnly: true,
-    uninstallNames: []
+    uninstallNames: [],
+    shortcutNames: []
   },
   'node-current': {
     probeOnly: true,
-    uninstallNames: []
+    uninstallNames: [],
+    shortcutNames: []
+  },
+  python: {
+    uninstallNames: ['python'],
+    shortcutNames: []
+  },
+  php: {
+    uninstallNames: ['php'],
+    shortcutNames: []
+  },
+  ruby: {
+    uninstallNames: ['ruby'],
+    shortcutNames: []
+  },
+  deno: {
+    uninstallNames: ['deno'],
+    shortcutNames: []
+  },
+  bun: {
+    uninstallNames: ['bun'],
+    shortcutNames: []
   }
 }
 
@@ -392,10 +426,12 @@ export function detectionRuleFor(item: SoftwareItem): ResolvedDetectionRule {
 
   return {
     executables: uniqueStrings([...(rule.executables ?? []), ...probeNames]),
-    uninstallNames: uniqueStrings(rule.uninstallNames ?? [item.name]),
+    // 未显式配置的条目不做名称回退：DB Browser for SQLite、Git Extensions、
+    // JDK Mission Control 等同类工具不能因为名称共享 token 就点亮目录项。
+    uninstallNames: uniqueStrings(rule.uninstallNames ?? []),
     uninstallExcludes: uniqueStrings(rule.uninstallExcludes ?? []),
     publishers: uniqueStrings(rule.publishers ?? []),
-    shortcutNames: uniqueStrings(rule.shortcutNames ?? [item.name]),
+    shortcutNames: uniqueStrings(rule.shortcutNames ?? []),
     knownPaths: uniqueStrings(rule.knownPaths ?? [])
   }
 }

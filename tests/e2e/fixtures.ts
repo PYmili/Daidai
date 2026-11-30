@@ -64,10 +64,12 @@ function isolatedEnv(root: string, realScan: boolean): Record<string, string> {
     delete env.DAIDAI_E2E_DETECTION_FILE
     delete env.DAIDAI_E2E_SKIP_EXECUTABLE_PROBE
     delete env.DAIDAI_E2E_SKIP_PACKAGE_MANAGER_LISTS
+    delete env.DAIDAI_E2E_SKIP_KNOWN_PATHS
   } else {
     env.DAIDAI_E2E_DETECTION_FILE = join(root, 'UserData', 'e2e-detection.json')
     env.DAIDAI_E2E_SKIP_EXECUTABLE_PROBE = '1'
     env.DAIDAI_E2E_SKIP_PACKAGE_MANAGER_LISTS = '1'
+    env.DAIDAI_E2E_SKIP_KNOWN_PATHS = '1'
   }
   env.TEMP = join(root, 'Temp')
   env.TMP = join(root, 'Temp')

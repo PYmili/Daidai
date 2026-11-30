@@ -344,6 +344,24 @@ describe('detectWindowsSoftware', () => {
     ).not.toContain('everything')
   })
 
+  it('does not match sibling tools for generic names', () => {
+    const location = 'C:\\Apps\\Sibling'
+    const results = detect(
+      inventory({
+        uninstall: [
+          uninstallEntry('DB Browser for SQLite', 'DB Browser', location),
+          uninstallEntry('Git Extensions', 'Git Extensions', location),
+          uninstallEntry('JDK Mission Control', 'Oracle Corporation', location)
+        ]
+      }),
+      [location]
+    )
+
+    expect(itemIds(results)).not.toContain('sqlite')
+    expect(itemIds(results)).not.toContain('git')
+    expect(itemIds(results)).not.toContain('java')
+  })
+
   it('requires the install location or display icon to exist', () => {
     const results = detect(
       inventory({
@@ -451,6 +469,17 @@ describe('detectWindowsSoftware', () => {
       source: 'known-path',
       path: cursorPath
     })
+  })
+
+  it('can skip known paths for deterministic E2E', () => {
+    const cursorPath = 'C:\\Users\\Alice\\AppData\\Local\\Programs\\cursor\\Cursor.exe'
+    const results = detectWindowsSoftware(SOFTWARE_CATALOG, inventory({}), {
+      env: ENV,
+      fileExists: files([cursorPath]),
+      skipKnownPaths: true
+    })
+
+    expect(itemIds(results)).not.toContain('cursor')
   })
 
   it('detects .NET SDK by the sdk directory, not the runtime host', () => {

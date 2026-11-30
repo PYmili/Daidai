@@ -90,7 +90,41 @@ describe('detection name matching', () => {
       matchesDetectedName('MongoDB Server 8.0', rule.uninstallNames, rule.uninstallExcludes)
     ).toBe(true)
     expect(
+      matchesDetectedName(
+        'MongoDB 4.2.8 2008R2Plus SSL (64 bit)',
+        rule.uninstallNames,
+        rule.uninstallExcludes
+      )
+    ).toBe(true)
+    expect(
       matchesDetectedName('MongoDB Compass', rule.uninstallNames, rule.uninstallExcludes)
+    ).toBe(false)
+    expect(matchesDetectedName('MongoDB Shell', rule.uninstallNames, rule.uninstallExcludes)).toBe(
+      false
+    )
+  })
+
+  it('does not match sibling tools with shared name tokens', () => {
+    expect(
+      matchesDetectedName(
+        'DB Browser for SQLite',
+        ruleFor('sqlite').uninstallNames,
+        ruleFor('sqlite').uninstallExcludes
+      )
+    ).toBe(false)
+    expect(
+      matchesDetectedName(
+        'Git Extensions',
+        ruleFor('git').uninstallNames,
+        ruleFor('git').uninstallExcludes
+      )
+    ).toBe(false)
+    expect(
+      matchesDetectedName(
+        'JDK Mission Control',
+        ruleFor('java').uninstallNames,
+        ruleFor('java').uninstallExcludes
+      )
     ).toBe(false)
   })
 

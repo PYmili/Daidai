@@ -70,7 +70,32 @@ describe('DetectionEvidenceList', () => {
     expect(text).toContain('VLC media player')
     expect(text).toContain('3.0.20')
     expect(text).toContain('C:\\Program Files\\VideoLAN\\VLC\\vlc.exe')
-    expect(text).toContain('另有 1 条路径')
+    expect(text).toContain('另有 1 条记录')
+  })
+
+  it('shows multiple package manager providers separately', async () => {
+    const wrapper = mount(DetectionEvidenceList, {
+      props: {
+        evidence: [
+          ...EVIDENCE,
+          {
+            source: 'package-manager',
+            provider: 'chocolatey',
+            name: 'vlc',
+            version: '3.0.21',
+            path: null,
+            detail: null
+          }
+        ],
+        itemName: 'VLC'
+      }
+    })
+
+    await wrapper.get('button').trigger('click')
+    const text = normalize(wrapper.get('[role="region"]').text())
+
+    expect(text).toContain('Scoop')
+    expect(text).toContain('Chocolatey')
   })
 
   it('shows an empty state when the scan returned no evidence', async () => {

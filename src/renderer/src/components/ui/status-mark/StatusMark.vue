@@ -30,7 +30,7 @@ const toneClasses = computed(() => {
 <template>
   <span
     class="inline-flex items-center gap-1.5 text-[12px]"
-    :class="[toneClasses.text, props.truncate ? 'min-w-0' : '']"
+    :class="[toneClasses.text, props.truncate ? 'w-full min-w-0 overflow-hidden' : '']"
     :title="props.title"
   >
     <span class="size-1.5 shrink-0 rounded-full" :class="toneClasses.dot" aria-hidden="true" />

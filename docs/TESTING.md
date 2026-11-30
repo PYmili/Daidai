@@ -48,7 +48,7 @@ pnpm test:e2e
 - 把 `APPDATA`、`LOCALAPPDATA`、`USERPROFILE`、`HOME`、`TEMP`、`TMP` 重定向到 `%TEMP%\daidai-e2e-*`。
 - 通过 `DAIDAI_USER_DATA_DIR` 让主进程在 ready 前 `app.setPath('userData'/'sessionData')`，并配合 `--user-data-dir`，确保 localStorage/缓存/配置方案/运行日志都不污染真实 `%APPDATA%`。
 - 通过 `DAIDAI_E2E_ENV_FILE` 把用户级环境变量读写重定向到临时 JSON，避免读写真实 `HKCU\Environment`。
-- 通过 `DAIDAI_E2E_DETECTION_FILE` 把 Windows 卸载注册表/App Paths/开始菜单检测重定向到临时 JSON，默认空清单，避免读取真实注册表/开始菜单；同时设置 `DAIDAI_E2E_SKIP_EXECUTABLE_PROBE=1` 跳过 `where.exe`、`DAIDAI_E2E_SKIP_PACKAGE_MANAGER_LISTS=1` 跳过 Scoop/Chocolatey/Daidai 包列表，保证夹具结果确定。
+- 通过 `DAIDAI_E2E_DETECTION_FILE` 把 Windows 卸载注册表/App Paths/开始菜单检测重定向到临时 JSON，默认空清单，避免读取真实注册表/开始菜单；同时设置 `DAIDAI_E2E_SKIP_EXECUTABLE_PROBE=1` 跳过 `where.exe`、`DAIDAI_E2E_SKIP_PACKAGE_MANAGER_LISTS=1` 跳过 Scoop/Chocolatey/Daidai 包列表、`DAIDAI_E2E_SKIP_KNOWN_PATHS=1` 跳过 Program Files 等真实安装目录，保证夹具结果确定。
 - 设置 `DAIDAI_ALLOW_NARROW_WINDOW=1`，允许在 E2E 中把窗口缩到 390 宽验证响应式布局；生产窗口仍保持 1080 最小宽度。
 - 删除可能由 CI 注入的 `ELECTRON_RUN_AS_NODE`，避免 Electron 以纯 Node 模式启动。
 - 使用 `--disable-gpu`，减少 Windows CI/虚拟机上的 GPU 启动问题。

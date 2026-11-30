@@ -189,7 +189,9 @@ export async function scanEnvironment(
     }
   }
 
-  const windowsMatches = detectWindowsSoftware(SOFTWARE_CATALOG, windows.inventory)
+  const windowsMatches = detectWindowsSoftware(SOFTWARE_CATALOG, windows.inventory, {
+    skipKnownPaths: process.env.DAIDAI_E2E_SKIP_KNOWN_PATHS === '1'
+  })
   const detectedIds = new Set<string>()
 
   for (const match of packageMatches) {

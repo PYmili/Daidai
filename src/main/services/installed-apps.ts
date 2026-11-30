@@ -46,6 +46,8 @@ export interface DetectedWindowsSoftware {
 export interface DetectWindowsSoftwareOptions {
   readonly fileExists?: (path: string) => boolean
   readonly env?: NodeJS.ProcessEnv
+  /** E2E 夹具模式下跳过 knownPaths，避免读到宿主机真实 Program Files。 */
+  readonly skipKnownPaths?: boolean
 }
 
 const MAX_UNINSTALL_ENTRIES = 2000
@@ -564,21 +566,23 @@ export function detectWindowsSoftware(
       })
     }
 
-    for (const knownPath of rule.knownPaths) {
-      const resolved = expandWindowsPath(knownPath, env)
+    if (options.skipKnownPaths !== true) {
+      for (const knownPath of rule.knownPaths) {
+        const resolved = expandWindowsPath(knownPath, env)
 
-      if (resolved === null || !fileExists(resolved)) {
-        continue
+        if (resolved === null || !fileExists(resolved)) {
+          continue
+        }
+
+        evidence.push({
+          source: 'known-path',
+          provider: null,
+          name: windowsBasename(resolved),
+          version: null,
+          path: resolved,
+          detail: null
+        })
       }
-
-      evidence.push({
-        source: 'known-path',
-        provider: null,
-        name: windowsBasename(resolved),
-        version: null,
-        path: resolved,
-        detail: null
-      })
     }
 
     if (evidence.length === 0) {

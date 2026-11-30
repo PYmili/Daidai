@@ -20,15 +20,17 @@
 
 ## UI 验收
 
-| 视口     | 场景                                | 结果 | 截图                                                                                 |
-| -------- | ----------------------------------- | ---- | ------------------------------------------------------------------------------------ |
-| 1440×900 | 环境配置：状态 / 来源列与已安装筛选 | 通过 | `docs/reports/assets/2026-11-30-installed-software-detection/environment-1440.png`   |
-| 1440×900 | 逐项设置：展开 Postman 的“检测依据” | 通过 | `docs/reports/assets/2026-11-30-installed-software-detection/item-settings-1440.png` |
-| 390×844  | 环境配置：多来源状态无横向滚动      | 通过 | `docs/reports/assets/2026-11-30-installed-software-detection/environment-390.png`    |
-| 393×420  | 矮视口弹窗可滚到底                  | 通过 | E2E `390 宽度无横向滚动，矮视口弹窗可滚动` 用例                                      |
+| 视口     | 场景                             | 结果 | 截图                                                                                 |
+| -------- | -------------------------------- | ---- | ------------------------------------------------------------------------------------ |
+| 1440×900 | 夹具：状态 / 来源列与已安装筛选  | 通过 | `docs/reports/assets/2026-11-30-installed-software-detection/environment-1440.png`   |
+| 1440×900 | 夹具：展开 Postman 的“检测依据”  | 通过 | `docs/reports/assets/2026-11-30-installed-software-detection/item-settings-1440.png` |
+| 390×844  | 夹具：多来源状态无横向滚动       | 通过 | `docs/reports/assets/2026-11-30-installed-software-detection/environment-390.png`    |
+| 1440×900 | 真实只读扫描：已安装筛选         | 通过 | `docs/reports/assets/2026-11-30-real-features/environment-1440.png`                  |
+| 390×844  | 真实只读扫描：已安装选择与窄布局 | 通过 | `docs/reports/assets/2026-11-30-real-features/environment-390.png`                   |
+| 393×420  | 矮视口弹窗可滚到底               | 通过 | E2E `390 宽度无横向滚动，矮视口弹窗可滚动` 用例                                      |
 
 - 额外用 chrome-devtools MCP 在浏览器预览注入只读扫描结果：1440 宽 `scrollWidth = 1440`，无横向滚动；Chrome 最小窗口宽 500，500×420 时弹窗 `clientHeight 355 / scrollHeight 907`，滚到底后保存按钮可见；控制台无 error/warn。
-- 真实宿主机截图与夹具截图分开：`environment-1440/390.png` 使用真实只读扫描；`item-settings-1440.png` 使用临时检测夹具，路径显示为 `__E2E_ROOT__`。
+- `2026-11-30-installed-software-detection/` 下三张为临时检测夹具截图（`item-settings-1440.png` 路径显示 `__E2E_ROOT__`）；`2026-11-30-real-features/environment-1440/390.png` 使用真实只读扫描，主机名/用户目录已脱敏。
 
 ### 设计与可访问性
 
@@ -40,7 +42,12 @@
 
 - 审查代理：主进程检测/安全、渲染器/可访问性（未参与实现）
 - diff 范围：`main..feature/installed-software-detection`
-- 发现：审查进行中；结果与处理在合并前补充
+- 发现与处理：
+  - Major：MongoDB 官方 DisplayName（`MongoDB 4.2.8 2008R2Plus SSL (64 bit)`）不匹配 → 改为 `mongodb` 别名并排除 Compass/Shell/Tools，补真实 DisplayName 正例。
+  - Major：未配置条目的 `item.name` 回退导致 DB Browser for SQLite / Git Extensions / JDK Mission Control 误报 → 取消未配置名称回退；为 Python/PHP/Ruby/Deno/Bun 补显式名称，Git/JDK 增加排除项，SQLite 不再按名称匹配。
+  - Major：E2E 默认空夹具仍读取真实 `Program Files` knownPaths → 增加 `DAIDAI_E2E_SKIP_KNOWN_PATHS=1`，夹具模式跳过 knownPaths；新增 E2E 390 宽多来源行无横向滚动断言。
+  - Minor：未托管复选框 tooltip 与弹窗矛盾 → 区分托管/未托管文案；StatusMark 截断根节点加宽约束；证据按 `source+provider` 分组并显示“另有 N 条记录”；Node 快捷方式名称通道关闭；ReadinessStrip 次级行移入 `<dd>`；.NET SDK 补充 `%LOCALAPPDATA%\Microsoft\dotnet\sdk`。
+  - 记录但不阻塞：E2E 环境变量在打包生产中也会被读取（本地环境变量，非安全边界）；极端大清单的同步匹配仍有优化空间；PowerShell 脚本本体靠宿主机只读验证，未纳入 CI。
 - 复核：修复后由同一审查代理复核
 
 ## 测试与压测
@@ -48,14 +55,14 @@
 - 类型检查：`pnpm typecheck` → 通过
 - Lint：`pnpm lint` → 通过
 - 格式：`pnpm format:check` → 通过
-- 单元/组件：`pnpm test` → 26 个文件 / 148 个用例通过
+- 单元/组件：`pnpm test` → 26 个文件 / 154 个用例通过
 - 构建：`pnpm build`（由 `pnpm test:e2e` 触发）→ 通过
-- Electron E2E：`pnpm test:e2e` → 12 passed、2 skipped（截图为可选用例）
+- Electron E2E：`pnpm test:e2e` → 13 passed、2 skipped（截图为可选用例）
 - 验收截图：`DAIDAI_CAPTURE_SCREENSHOTS=1 pnpm exec playwright test tests/e2e/screenshots.spec.ts` → 2 passed
 - 真实脚本只读验证：宿主机 `readWindowsInventory()` 返回 `error: null`，卸载表/App Paths/开始菜单条目均非空
-- 既有失败基线：`main` 历史记录为 21 文件 / 90 用例通过；本分支新增测试后 26 文件 / 148 用例全部通过，无既有失败
+- 既有失败基线：`main` 历史记录为 21 文件 / 90 用例通过；本分支新增测试后 26 文件 / 154 用例全部通过，无既有失败
 - 压测：未运行（桌面单用户只读扫描，无并发/吞吐目标）；替代证据：PowerShell 单次查询、`mapLimit` 并发上限、证据条数上限与失败降级单测
-- GitHub Actions：待推送后填写
+- GitHub Actions：CI #19（d54bd55）`check` 通过、`e2e` 进行中；最新 d747e26 触发后续 CI，结果在合并前补充
 
 ## 发现的问题
 

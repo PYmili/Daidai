@@ -338,6 +338,24 @@ test.describe('已安装软件多来源检测', () => {
     await expect(row).toContainText('已安装 · 开始菜单')
     await expect(row.getByRole('checkbox')).toBeDisabled()
   })
+
+  test('390 宽度下多来源已安装行无横向滚动', async ({ app, window }) => {
+    await waitForScan(window)
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]?.setSize(390, 844)
+    })
+    await window.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+        })
+    )
+
+    expect(
+      await window.evaluate(() => document.documentElement.scrollWidth > globalThis.innerWidth)
+    ).toBe(false)
+    await expect(window.getByTestId('software-postman')).toBeVisible()
+  })
 })
 
 test.describe('MySQL Workbench 不误报 MySQL', () => {

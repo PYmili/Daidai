@@ -19,17 +19,21 @@ const managedCount = computed(() => Math.max(0, props.installedCount - props.unm
     <div class="bg-ground px-4 py-3">
       <dt class="text-[12px] text-muted">已安装</dt>
       <dd class="mt-1 font-mono text-[20px] leading-none text-ink tabular-nums">
-        {{ installedCount }}<span class="ml-1 text-[12px] text-muted">/ {{ totalCount }}</span>
+        <span class="block">
+          {{ installedCount }}<span class="ml-1 text-[12px] text-muted">/ {{ totalCount }}</span>
+        </span>
         <span class="sr-only">
           已安装 {{ installedCount }} 项，其中未托管 {{ unmanagedCount }} 项，包管理
           {{ managedCount }} 项
         </span>
+        <span
+          class="mt-1 flex flex-wrap gap-x-2 font-sans text-[11px] leading-relaxed font-normal text-muted"
+        >
+          <span>未托管 {{ unmanagedCount }}</span>
+          <span aria-hidden="true">·</span>
+          <span>包管理 {{ managedCount }}</span>
+        </span>
       </dd>
-      <p class="mt-1 flex flex-wrap gap-x-2 text-[11px] text-muted">
-        <span>未托管 {{ unmanagedCount }}</span>
-        <span aria-hidden="true">·</span>
-        <span>包管理 {{ managedCount }}</span>
-      </p>
     </div>
     <div class="bg-ground px-4 py-3">
       <dt class="text-[12px] text-muted">未安装</dt>

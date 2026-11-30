@@ -64,6 +64,7 @@ describe('SoftwareRow', () => {
     expect(wrapper.text()).toContain('3.0.20')
     expect(wrapper.find('[title*="VLC media player"]').exists()).toBe(true)
     expect(isCheckboxDisabled(wrapper.get('[role="checkbox"]').attributes())).toBe(true)
+    expect(wrapper.get('[role="checkbox"]').attributes('title')).toContain('无法在应用内升级或卸载')
   })
 
   it('shows the missing state with the configured version and allows selection', () => {
