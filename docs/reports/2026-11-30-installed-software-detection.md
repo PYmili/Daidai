@@ -49,7 +49,7 @@
   - Major：E2E 默认空夹具仍读取真实 `Program Files` knownPaths → 增加 `DAIDAI_E2E_SKIP_KNOWN_PATHS=1`，夹具模式跳过 knownPaths；新增 E2E 390 宽多来源行无横向滚动断言。
   - Minor：未托管复选框 tooltip 与弹窗矛盾 → 区分托管/未托管文案；StatusMark 截断根节点加宽约束；证据按 `source+provider` 分组并显示“另有 N 条记录”；Node 快捷方式名称通道关闭；ReadinessStrip 次级行移入 `<dd>`；.NET SDK 补充 `%LOCALAPPDATA%\Microsoft\dotnet\sdk`。
   - 记录但不阻塞：E2E 环境变量在打包生产中也会被读取（本地环境变量，非安全边界）；极端大清单的同步匹配仍有优化空间；PowerShell 脚本本体靠宿主机只读验证，未纳入 CI。
-- 复核：渲染器审查代理确认无剩余 blocker/major；主进程审查代理在两轮复核后仅剩 Redis MSI 漏检，已补规则与正/负例，等待最终复核。
+- 复核：渲染器审查代理确认无剩余 blocker/major；主进程审查代理最终复核确认无 blocker/major，Redis MSI 漏检已修复并通过正/负例；非阻断 JSDoc 已同步更正。
 
 ## 测试与压测
 

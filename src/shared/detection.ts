@@ -14,13 +14,13 @@ export interface DetectionRule {
   readonly executables?: readonly string[]
   /** 只使用 item.probe 做 PATH 探测，不把 probe 推导出的 exe 用于 App Paths/开始菜单。 */
   readonly probeOnly?: boolean
-  /** 卸载注册表 DisplayName 的完整别名；缺省使用 item.name。 */
+  /** 卸载注册表 DisplayName 的完整别名；未配置时不做名称匹配。 */
   readonly uninstallNames?: readonly string[]
   /** 必须排除的 DisplayName 片段，优先于 uninstallNames。 */
   readonly uninstallExcludes?: readonly string[]
   /** 短名/通用名必须匹配的发行商；空数组表示不强制。 */
   readonly publishers?: readonly string[]
-  /** 开始菜单快捷方式名别名；缺省使用 item.name。 */
+  /** 开始菜单快捷方式名别名；未配置时只按目标可执行文件匹配。 */
   readonly shortcutNames?: readonly string[]
   /** 环境变量展开后的精确文件路径。 */
   readonly knownPaths?: readonly string[]
