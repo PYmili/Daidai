@@ -53,10 +53,11 @@ const filters: readonly { value: StatusFilter; label: string }[] = [
         aria-hidden="true"
       />
       <Input
+        name="software-search"
         :model-value="props.query"
         type="text"
         class="pr-9 pl-9"
-        placeholder="搜索名称、说明或版本"
+        placeholder="搜索名称、说明或包名"
         aria-label="搜索软件"
         @update:model-value="emit('update:query', String($event))"
       />

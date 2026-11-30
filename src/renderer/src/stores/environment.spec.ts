@@ -1,36 +1,70 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
+import { SOFTWARE_CATALOG } from '@shared/catalog'
+import { DEFAULT_SOFTWARE_SETTINGS } from '@shared/software-settings'
+import type { InstalledSoftware } from '@shared/environment-scan'
 import { useEnvironmentStore } from './environment'
+import { usePackageManagersStore } from './package-managers'
+
+function seedInstalled(ids: readonly string[]): void {
+  const manager = usePackageManagersStore()
+  const installed: InstalledSoftware[] = ids.map((itemId) => ({
+    itemId,
+    provider: 'scoop',
+    version: '1.0.0',
+    source: 'package-manager'
+  }))
+  manager.installed = installed
+}
 
 describe('useEnvironmentStore', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    localStorage.clear()
   })
 
-  it('starts with four selected items and derived totals', () => {
+  it('starts empty and derives counts from the real catalog and scan', () => {
     const store = useEnvironmentStore()
 
-    expect(store.selectedCount).toBe(4)
-    expect(store.totalDownloadMb).toBe(370)
-    expect(store.totalInstallMb).toBe(1264)
-    expect(store.installedCount).toBe(4)
-    expect(store.missingCount).toBe(10)
-    expect(store.filterCounts).toEqual({ all: 14, missing: 10, installed: 4 })
+    expect(SOFTWARE_CATALOG.length).toBeGreaterThanOrEqual(40)
+    expect(store.selectedCount).toBe(0)
+    expect(store.installedCount).toBe(0)
+    expect(store.missingCount).toBe(SOFTWARE_CATALOG.length)
+    expect(store.filterCounts).toEqual({
+      all: SOFTWARE_CATALOG.length,
+      missing: SOFTWARE_CATALOG.length,
+      installed: 0
+    })
+
+    seedInstalled(['git', 'node-lts'])
+
+    expect(store.installedCount).toBe(2)
+    expect(store.missingCount).toBe(SOFTWARE_CATALOG.length - 2)
   })
 
-  it('toggles a single item and keeps totals in sync', () => {
+  it('toggles missing items and computes elevation', () => {
     const store = useEnvironmentStore()
 
-    store.toggle('docker')
-    expect(store.isSelected('docker')).toBe(true)
-    expect(store.totalDownloadMb).toBe(990)
+    store.toggle('docker-desktop')
+    expect(store.isSelected('docker-desktop')).toBe(true)
+    expect(store.selectedEntries[0]?.resolution.ok).toBe(true)
+    expect(store.elevationCount).toBe(1)
 
-    store.toggle('docker')
-    expect(store.isSelected('docker')).toBe(false)
-    expect(store.totalDownloadMb).toBe(370)
+    store.toggle('docker-desktop')
+    expect(store.isSelected('docker-desktop')).toBe(false)
+    expect(store.elevationCount).toBe(0)
+  })
+
+  it('does not select installed items', () => {
+    seedInstalled(['git'])
+    const store = useEnvironmentStore()
+
+    store.toggle('git')
+    expect(store.isSelected('git')).toBe(false)
   })
 
   it('filters by installation status and search query', () => {
+    seedInstalled(['git', 'node-lts'])
     const store = useEnvironmentStore()
 
     store.setStatusFilter('installed')
@@ -39,27 +73,68 @@ describe('useEnvironmentStore', () => {
         .flatMap((group) => group.items)
         .map((item) => item.id)
         .sort()
-    ).toEqual(['git', 'node', 'vscode', 'windows-terminal'])
+    ).toEqual(['git', 'node-lts'])
 
     store.setStatusFilter('all')
+    store.query = 'node-lts'
+    expect(store.groups.flatMap((group) => group.items).map((item) => item.id)).toEqual([
+      'node-lts'
+    ])
+
     store.query = 'python'
-    expect(
-      store.groups
-        .flatMap((group) => group.items)
-        .map((item) => item.id)
-        .sort()
-    ).toEqual(['python', 'uv'])
+    expect(store.groups.flatMap((group) => group.items).length).toBeGreaterThan(1)
   })
 
-  it('selects all visible items in a category and clears filters', () => {
+  it('selects all visible missing items in a category and clears filters', () => {
     const store = useEnvironmentStore()
 
-    store.query = '.net'
+    store.query = 'node-lts'
     store.toggleCategory('runtime')
-    expect(store.isSelected('dotnet')).toBe(true)
+    expect(store.isSelected('node-lts')).toBe(true)
+    expect(store.isSelected('node-current')).toBe(false)
 
     store.clearFilters()
     expect(store.query).toBe('')
     expect(store.statusFilter).toBe('all')
+  })
+
+  it('persists per-item settings and applies presets without selecting installed items', () => {
+    seedInstalled(['git'])
+    const store = useEnvironmentStore()
+
+    store.setSettings('git', {
+      provider: 'chocolatey',
+      version: '2.50.1',
+      scope: 'global'
+    })
+    expect(store.getSettings('git')).toEqual({
+      provider: 'chocolatey',
+      version: '2.50.1',
+      scope: 'global'
+    })
+    expect(localStorage.getItem('daidai.software-settings')).toContain('2.50.1')
+
+    const selected = store.applyPreset(
+      [
+        { itemId: 'git', settings: DEFAULT_SOFTWARE_SETTINGS },
+        { itemId: 'python', settings: DEFAULT_SOFTWARE_SETTINGS }
+      ],
+      false
+    )
+
+    expect(selected).toBe(1)
+    expect(store.isSelected('python')).toBe(true)
+    expect(store.isSelected('git')).toBe(false)
+  })
+
+  it('blocks install plans when the forced provider has no package', () => {
+    const manager = usePackageManagersStore()
+    manager.setPreference('scoop')
+    const store = useEnvironmentStore()
+
+    store.toggle('docker-desktop')
+    expect(store.unavailableSelectedCount).toBe(1)
+    expect(store.canInstall).toBe(false)
+    expect(store.installPlanErrors[0]?.code).toBe('PACKAGE_UNSUPPORTED')
   })
 })

@@ -1,86 +1,49 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import SoftwareRow from './SoftwareRow.vue'
-import { SOFTWARE_CATALOG, type SoftwareItem } from '@/data/catalog'
+import { EmptyState } from '@/components/ui/empty-state'
+import type { SoftwareItem } from '@shared/catalog'
 import { useEnvironmentStore } from '@/stores/environment'
 import { usePackageManagersStore } from '@/stores/package-managers'
-import { resolvePackageProvider } from '@shared/package-resolution'
-import type { PackageProviderId, PackageResolution } from '@shared/package-managers'
 
 const store = useEnvironmentStore()
 const managerStore = usePackageManagersStore()
 
-const resolutions = computed(() => {
-  const map = new Map<string, PackageResolution>()
+const emit = defineEmits<{
+  settings: [item: SoftwareItem]
+}>()
 
-  for (const item of SOFTWARE_CATALOG) {
-    map.set(item.id, resolvePackageProvider(item, managerStore.preference))
-  }
-
-  return map
-})
-
-const PROVIDER_LABELS: Record<PackageProviderId, string> = {
-  scoop: 'Scoop',
-  chocolatey: 'Chocolatey',
-  daidai: 'Daidai'
-}
-
-function providerLabel(provider: PackageProviderId): string {
-  return PROVIDER_LABELS[provider]
-}
-
-function providerProps(item: SoftwareItem): {
-  providerLabel: string
-  providerRequiresElevation: boolean
-  providerUnavailable: boolean
-} {
-  const resolution = resolutions.value.get(item.id)
-
-  if (resolution === undefined || !resolution.ok) {
-    return {
-      providerLabel: '不可用',
-      providerRequiresElevation: false,
-      providerUnavailable: true
-    }
-  }
-
-  return {
-    providerLabel: providerLabel(resolution.provider),
-    providerRequiresElevation: resolution.requiresElevation,
-    providerUnavailable: false
-  }
-}
+const scanPending = computed(() => managerStore.loading && !managerStore.hasDetected)
+const scanUnavailable = computed(() => !managerStore.detectionAvailable && !managerStore.loading)
 </script>
 
 <template>
   <div>
     <div
       v-if="store.groups.length > 0"
-      class="mt-4 hidden grid-cols-[18px_minmax(0,1fr)_88px_88px_84px_84px] items-center gap-x-3 px-3 pb-1 text-[12px] text-muted md:grid"
+      class="mt-4 hidden grid-cols-[18px_minmax(0,1fr)_104px_112px_140px_40px] items-center gap-x-3 px-3 pb-1 text-[12px] text-muted md:grid"
     >
       <span aria-hidden="true"></span>
       <span>软件</span>
-      <span>版本</span>
-      <span class="text-right">下载</span>
       <span>底座</span>
+      <span>版本</span>
       <span>状态</span>
+      <span class="sr-only">设置</span>
     </div>
 
-    <div
+    <EmptyState
       v-if="store.groups.length === 0"
-      class="border border-dashed border-control px-4 py-8 text-center"
+      title="没有匹配的软件。"
+      description="换一个关键词，或清除当前的安装状态筛选。"
     >
-      <p class="text-[13px] text-ink">没有匹配的软件。</p>
-      <p class="mt-1 text-[13px] text-muted">换一个关键词，或清除当前的安装状态筛选。</p>
       <button
         type="button"
-        class="mt-3 text-[13px] text-muted underline underline-offset-4 transition-colors hover:text-ink"
+        class="text-[13px] text-muted underline underline-offset-4 transition-colors hover:text-ink"
         @click="store.clearFilters()"
       >
         清除筛选
       </button>
-    </div>
+    </EmptyState>
 
     <section
       v-for="group in store.groups"
@@ -101,7 +64,7 @@ function providerProps(item: SoftwareItem): {
           :aria-pressed="group.allSelected"
           @click="store.toggleCategory(group.categoryId)"
         >
-          {{ group.allSelected ? '取消全选' : '全选' }}
+          {{ group.allSelected ? '取消全选' : '全选未安装' }}
         </button>
       </div>
 
@@ -111,12 +74,19 @@ function providerProps(item: SoftwareItem): {
           :key="item.id"
           :item="item"
           :selected="store.isSelected(item.id)"
-          v-bind="providerProps(item)"
+          :installed="managerStore.installedFor(item.id)"
+          :resolution="store.resolutionFor(item)"
+          :settings="store.getSettings(item.id)"
+          :scan-pending="scanPending"
+          :scan-unavailable="scanUnavailable"
           @toggle="store.toggle($event)"
+          @settings="emit('settings', $event)"
         />
       </div>
     </section>
 
-    <p class="mt-4 text-[12px] text-muted">示例数据 · 接入系统探测后自动更新</p>
+    <p class="mt-4 text-[12px] leading-relaxed text-muted">
+      已安装状态来自 Scoop/Chocolatey 列表与可执行文件探测；安装前会逐项校验包名与底座。
+    </p>
   </div>
 </template>

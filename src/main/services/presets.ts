@@ -91,8 +91,24 @@ export async function createPreset(userDataPath: string, input: unknown): Promis
     throw new Error('配置方案缺少 software 数组。')
   }
 
+  for (const entry of input.software) {
+    if (!isRecord(entry) || typeof entry.itemId !== 'string' || !isRecord(entry.settings)) {
+      throw new Error('配置方案的软件条目无效。')
+    }
+  }
+
   if (!Array.isArray(input.mirrors)) {
     throw new Error('配置方案缺少 mirrors 数组。')
+  }
+
+  for (const entry of input.mirrors) {
+    if (
+      !isRecord(entry) ||
+      typeof entry.targetId !== 'string' ||
+      typeof entry.optionId !== 'string'
+    ) {
+      throw new Error('配置方案的镜像条目无效。')
+    }
   }
 
   const request = input as unknown as CreatePresetRequest

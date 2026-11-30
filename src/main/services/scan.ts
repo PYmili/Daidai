@@ -48,7 +48,12 @@ export async function scanEnvironment(
 
   for (const list of lists) {
     if (list.error !== null) {
-      providerErrors.push({ provider: list.provider, error: list.error })
+      const status = detection.providers.find((entry) => entry.id === list.provider)
+      const expectedMissing = list.provider !== 'daidai' && status?.installed !== true
+
+      if (!expectedMissing) {
+        providerErrors.push({ provider: list.provider, error: list.error })
+      }
     }
 
     const byId = packagesById(list.provider, list.packages)

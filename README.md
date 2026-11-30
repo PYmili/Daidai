@@ -2,29 +2,50 @@
 
 Windows 开发环境一键配置工具：图形化勾选软件、设置国内下载源、写入基础环境变量与配置文件，并通过配置方案在新机器上复现环境。
 
-> **当前状态（v0.1.0 预览）**：工程初始化 + 应用外壳 + 包管理底座只读检测（Scoop / Chocolatey / Daidai）+ Electron E2E 与 Windows CI。安装/下载、镜像写入、环境变量与配置方案尚未接入；软件列表中的安装状态、版本和体积仍是示例数据。
+> **当前状态（v0.2.0 开发中）**：真实软件目录（约 78 项）、真实扫描、Scoop/Chocolatey 底座一键安装与 UAC、安装/卸载/升级队列、逐项版本/范围设置、镜像源/用户环境变量/配置方案/运行记录、Electron E2E 与 Windows CI。Daidai 内置直装引擎仍未实现；真实安装/UAC 只在 VMware 中验收，CI 与宿主机 E2E 不执行。
 
-![Daidai 环境配置界面](docs/reports/assets/2026-11-29/desktop.jpg)
+![Daidai 环境配置界面](docs/reports/assets/2026-11-30-real-features/environment-1440.png)
 
 ## 技术栈
 
 - Electron 44 + electron-vite 6 + Vite 8
 - Vue 3.5 + TypeScript 5.9 + Vue Router 5 + Pinia 4
 - Tailwind CSS v4 + shadcn-vue 风格组件（Reka UI）
-- 包管理底座：Scoop + Chocolatey + Daidai 内置直装（只读检测与 provider 契约；安装未接入）
+- 包管理底座：Scoop（用户级）+ Chocolatey（机器级/UAC）；Daidai 直装引擎未接入
 - Vitest + Vue Test Utils + Playwright（Electron E2E）
 - electron-builder（Windows x64 / NSIS + portable）
 - 本地字体：Public Sans + JetBrains Mono（Fontsource，离线可用）
 
-## 包管理底座
+## 已实现能力
 
-- **Daidai 内置直装**（第一方）+ **Scoop**（用户级，无需管理员）+ **Chocolatey**（机器级，需要 UAC）；不接入 winget。
-- Daidai 基座：内置直装 + 清单，不复用 Scoop/Chocolatey；按软件声明 `user`/`machine` 作用域。当前只读检测显示“内置”，manifest/下载/哈希/安装引擎尚未接入。
-- 全局偏好：`自动 / Daidai / Scoop / Chocolatey`，并支持单项覆盖；自动模式只按 Scoop/Chocolatey 映射，Daidai 仅手动选择。
-- 当前只读检测三个底座的安装状态/版本，并在软件列表展示解析后的底座；**不执行安装、卸载、升级或 UAC**。
-- 当前开发机 Scoop/Chocolatey 均未安装；Daidai 状态在 Electron 中显示“内置”。应用内一键安装与 Daidai 安装引擎将在后续接入。
-- 完整决策与候选包名：`docs/decisions/0001-package-managers.md`。
-- 界面截图：[设置页](docs/reports/assets/2026-11-29/settings.jpg)、[Daidai 徽标与机器级锁](docs/reports/assets/2026-11-29/provider-daidai.png)、[强制 Scoop 的不可用提示](docs/reports/assets/2026-11-29/provider-scoop-warning.png)、[强制 Chocolatey 的管理员锁](docs/reports/assets/2026-11-29/provider-chocolatey.png)。
+### 软件与环境
+
+- **真实目录**：约 78 个开发软件，按运行时、版本与包管理、编辑器与终端、容器与数据库、构建与命令行、桌面工具分类；Scoop/Chocolatey 包名是候选映射，安装前由主进程用 `scoop info` / `choco info` 校验。
+- **真实已安装状态**：读取 `scoop export`、`choco list --local-only`、Daidai `installed.json`，并对未托管软件执行 `where.exe` 探测；版本来自包管理器。
+- **逐项设置**：provider（自动/Scoop/Chocolatey）、版本锁定（Scoop `pkg@version` / Chocolatey `--version`）、Scoop 用户级/全局范围、解析后的安装路径与 UAC 提示。
+- **安装队列**：顺序执行、逐项校验、单项失败不影响后续、进度事件、可停止（当前项完成后生效）、运行记录可查；支持卸载与升级。
+- **底座一键安装**：Scoop 用户级官方脚本；Chocolatey 通过 UAC 执行官方 `install.ps1`；UAC 取消（1223）有明确错误且不写入。
+
+### 镜像源
+
+- Node/npm（用户级 `.npmrc`）、pip（`pip.ini`）、Cargo（`config.toml` 管理块）、Go（`go env -w` / 用户级 `go/env`）。
+- 读取当前值、应用、恢复官方源；写入前备份到用户数据目录；Cargo 发现块外自定义 source 时拒绝覆盖。
+
+### 环境变量
+
+- 读写当前用户（HKCU）变量；新增/编辑/删除；PATH 条目单独管理，支持目录选择器追加与移除。
+- 名称/值/路径校验；日志不记录变量值；说明“新进程才会读取新值”。
+
+### 配置分享与运行记录
+
+- 配置方案保存/应用/删除/导入/导出；应用方案只载入选择与镜像偏好，不写系统；JSON 严格校验。
+- 运行记录以 JSONL 持久化安装、底座、镜像、环境变量与配置操作；按类型/状态/关键词筛选、展开输出、清空；2MB 轮转保留最近 500 条。
+
+### Daidai 直装
+
+- 当前只保留只读内置状态与 `installed.json` 解析。
+- 目录不包含 Daidai 清单；全局偏好为 Daidai 时软件不可用，设置页会提示切换。
+- 下载、哈希、解压、自定义安装目录是后续目标。
 
 ## 快速开始
 
@@ -35,23 +56,24 @@ pnpm install
 pnpm dev
 ```
 
-`pnpm dev` 会同时启动渲染器 dev server 和 Electron 窗口；终端会打印渲染器地址，可用浏览器打开做纯前端调试。
+`pnpm dev` 会同时启动渲染器 dev server 和 Electron 窗口；终端会打印渲染器地址，可用浏览器打开做纯前端调试（浏览器预览没有主进程 API，只显示只读/空态）。
 
 ## 常用命令
 
-| 命令                                                       | 作用                                       |
-| ---------------------------------------------------------- | ------------------------------------------ |
-| `pnpm dev`                                                 | 开发模式（主进程 + 预加载 + 渲染器热更新） |
-| `pnpm typecheck`                                           | 主进程/预加载 + 渲染器两套 TypeScript 检查 |
-| `pnpm lint`                                                | ESLint                                     |
-| `pnpm test`                                                | Vitest 全量测试                            |
-| `pnpm test:e2e`                                            | 构建后运行 Electron E2E（Playwright）      |
-| `pnpm test -- src/renderer/src/stores/environment.spec.ts` | 运行单个测试文件                           |
-| `pnpm format`                                              | Prettier 格式化                            |
-| `pnpm build`                                               | 类型检查 + electron-vite 构建，输出 `out/` |
-| `pnpm build:unpack`                                        | 构建并生成未打包目录，便于本地验证         |
-| `pnpm build:portable`                                      | 构建 Windows x64 便携版，输出 `dist/`      |
-| `pnpm build:win`                                           | 构建 Windows NSIS 安装包，输出 `dist/`     |
+| 命令                                                                                   | 作用                                       |
+| -------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `pnpm dev`                                                                             | 开发模式（主进程 + 预加载 + 渲染器热更新） |
+| `pnpm typecheck`                                                                       | 主进程/预加载 + 渲染器两套 TypeScript 检查 |
+| `pnpm lint`                                                                            | ESLint                                     |
+| `pnpm test`                                                                            | Vitest 全量测试                            |
+| `pnpm test:e2e`                                                                        | 构建后运行 Electron E2E（Playwright）      |
+| `pnpm test -- src/shared/package-resolution.spec.ts`                                   | 运行单个测试文件                           |
+| `DAIDAI_CAPTURE_SCREENSHOTS=1 pnpm exec playwright test tests/e2e/screenshots.spec.ts` | 生成验收截图                               |
+| `pnpm format`                                                                          | Prettier 格式化                            |
+| `pnpm build`                                                                           | 类型检查 + electron-vite 构建，输出 `out/` |
+| `pnpm build:unpack`                                                                    | 构建并生成未打包目录，便于本地验证         |
+| `pnpm build:portable`                                                                  | 构建 Windows x64 便携版，输出 `dist/`      |
+| `pnpm build:win`                                                                       | 构建 Windows NSIS 安装包，输出 `dist/`     |
 
 ### 便携版
 
@@ -66,24 +88,22 @@ GitHub Actions 在 CI 成功后自动构建并上传 `Daidai-Windows-portable` �
 ## 项目结构
 
 ```
-src/shared/                跨进程契约：provider 类型、解析器、IPC 通道、Result
-src/main/                  主进程：窗口、生命周期、IPC、包管理器检测服务
-src/main/services/         scoop / chocolatey / daidai 检测、输出解析、命令构造（不执行安装）
-src/main/ipc/              package-managers 只读 IPC handler
-src/preload/               window.api 类型与暴露
+src/shared/                跨进程契约：真实目录、provider、解析器、安装计划、镜像/变量/方案/日志类型
+src/main/                  主进程：窗口、生命周期、IPC、扫描、安装队列、UAC、镜像/环境变量/配置/日志
+src/main/services/         scan / bootstrap / elevation / install-job / mirrors / env / presets / runs
+src/main/ipc/              system / package-managers / packages / mirrors / env / presets / logs / dialog
+src/preload/               window.api 类型与暴露（system/environment/packageManagers/mirrors/env/presets/logs）
 src/renderer/src/
-  components/layout/       应用外壳（侧栏、移动端导航、产品标识）
-  components/environment/  环境配置业务组件（列表、清单、就绪度、弹窗）
-  components/ui/           shadcn-vue 风格基础组件（Button/Input/Checkbox/Dialog）
-  views/                   路由页面（环境配置、设置、占位页）
-  stores/                  环境选择 + 包管理偏好/检测状态
-  data/                    示例软件目录（接入系统探测后替换）
+  components/layout/       应用外壳（侧栏、移动端导航、产品标识、页头）
+  components/environment/  软件列表、逐项设置、安装确认/进度、清单、就绪度
+  components/settings/     底座安装进度
+  components/ui/           shadcn-vue 风格基础组件（Button/Input/Select/Textarea/Checkbox/Dialog/StatusMark/EmptyState）
+  views/                   环境配置、镜像源、环境变量、配置分享、运行记录、设置
+  stores/                  环境选择/逐项设置、扫描、任务、镜像、环境变量、配置方案、运行记录
   lib/                     格式化与导航常量
   assets/main.css          设计令牌 + Tailwind 入口
-tests/e2e/                 Playwright Electron E2E（临时用户目录）
-playwright.config.ts       E2E 配置
-docs/decisions/            ADR（架构决策记录）
-docs/plans|design|reports  计划、设计方向、验收报告
+tests/e2e/                 Playwright Electron E2E（临时用户目录/配置）与可选截图用例
+docs/decisions|plans|design|reports  决策、计划、设计、验收报告
 docs/TESTING.md            测试入口（本地 / CI / VM）
 docs/testing/              VMware Windows 11 手动验收手册
 .github/workflows/ci.yml   Windows CI：check（typecheck/lint/test/build）+ e2e
@@ -93,35 +113,43 @@ docs/testing/              VMware Windows 11 手动验收手册
 
 ## 设计与 UI
 
-界面采用 design-taste-frontend 的 `data-terminal` 方向：单一中性深色底、卡片用明度分层、所有选中态使用同一条 1px 强调线、版本/体积使用等宽数字。完整令牌与布局说明见 `docs/design/daidai-ui-direction.md`，设计令牌只在 `src/renderer/src/assets/main.css` 中定义。
+界面采用 design-taste-frontend 的 `data-terminal` 方向：单一中性深色底、卡片用明度分层、所有选中态使用同一条 1px 强调线、版本/路径/变量值使用等宽数字。完整令牌与布局说明见 `docs/design/daidai-ui-direction.md`，本次新增页面规格见 `docs/design/2026-11-30-real-features-ui.md`；设计令牌只在 `src/renderer/src/assets/main.css` 中定义。
 
 截图：
 
-- [桌面 1440](docs/reports/assets/2026-11-29/desktop.jpg)
-- [平板 768](docs/reports/assets/2026-11-29/tablet.jpg)
-- [手机 390](docs/reports/assets/2026-11-29/mobile.jpg)
-- [配置预览弹窗](docs/reports/assets/2026-11-29/dialog.png)
+- [环境配置 1440](docs/reports/assets/2026-11-30-real-features/environment-1440.png)
+- [逐项设置](docs/reports/assets/2026-11-30-real-features/item-settings-1440.png)
+- [安装确认](docs/reports/assets/2026-11-30-real-features/install-confirm-1440.png)
+- [镜像源](docs/reports/assets/2026-11-30-real-features/mirrors-1440.png)
+- [环境变量](docs/reports/assets/2026-11-30-real-features/environment-vars-1440.png)
+- [配置分享](docs/reports/assets/2026-11-30-real-features/presets-1440.png)
+- [运行记录](docs/reports/assets/2026-11-30-real-features/run-logs-1440.png)
+- [设置](docs/reports/assets/2026-11-30-real-features/settings-1440.png)
+- [390 布局](docs/reports/assets/2026-11-30-real-features/environment-390.png)
 
 ## 测试与 CI
 
-- Vitest 覆盖 store 选择/筛选/汇总、体积格式化、就绪度组件，以及包管理器解析器、命令构造、输出解析、Daidai 内置状态/store 解析和偏好持久化。
-- Playwright Electron E2E 覆盖启动、配置预览、设置页三底座检测、强制 Scoop 不可用提示、强制 Daidai 机器级锁；`pnpm test:e2e` 会先构建，并使用临时 `APPDATA`/`LOCALAPPDATA`，不污染真实用户目录。
-- GitHub Actions 在 Windows Server runner 上执行 `check`（typecheck / lint / test / build）和 `e2e` 两个 job；E2E 通过后构建 Windows x64 便携版，上传 `Daidai-Windows-portable`（exe + `SHA256SUMS.txt`）；E2E 失败时上传 `playwright-artifacts`。Windows 11 兼容性用 VM 验收。
-- 测试不执行真实 Scoop/Chocolatey 安装、Daidai 下载/安装、UAC 或系统写入；真实安装验收在 VMware Windows 11 隔离环境进行。
+- Vitest 覆盖目录完整性/包引用安全、provider 解析、安装计划、命令构造（版本/全局/提权）、镜像内容生成与冲突、环境变量校验、配置方案 schema、日志筛选/轮转，以及渲染器 store/组件。
+- Playwright Electron E2E 覆盖真实扫描、选择与安装确认、逐项设置校验、设置页底座状态、镜像源临时写入/恢复、环境变量新增/删除与运行记录、配置方案保存/应用/删除、390 宽度无横向滚动与矮视口弹窗滚动。
+- E2E 使用临时 `APPDATA`/`LOCALAPPDATA`/`USERPROFILE`/`HOME`、`DAIDAI_USER_DATA_DIR` 和 `DAIDAI_E2E_ENV_FILE`，不写真实用户配置；不执行真实安装/UAC。
+- GitHub Actions 在 Windows Server runner 上执行 `check`（typecheck / lint / test / build）和 `e2e` 两个 job；E2E 通过后构建 Windows x64 便携版，上传 `Daidai-Windows-portable`（exe + `SHA256SUMS.txt`）；E2E 失败时上传 `playwright-artifacts`。
+- 真实安装/UAC/卸载/升级/网络失败/部分失败在 VMware Windows 11 隔离环境按 `docs/testing/vmware-windows11.md` 验收。
 - 完整测试说明：`docs/TESTING.md`；VM 手册：`docs/testing/vmware-windows11.md`。
 
 ## 当前限制与下一步
 
-- 实现 Daidai 内置清单、官方下载、哈希/签名校验、静默安装/解压与版本记录。
-- 校验候选外部包名（`scoop info` / `choco info`），接入真实已安装状态并替换示例。
-- 实现应用内一键安装 Scoop/Chocolatey（明确来源、UAC、取消路径）与安装队列、进度、失败回滚。
-- 安装引擎接入后补真实安装/UAC/回滚的 E2E 与 VM 用例。
-- 加入单项覆盖 UI、镜像源写入、环境变量/注册表写入、配置方案导入导出。
+- 实现 Daidai 内置清单、官方下载、哈希/签名校验、静默安装/解压与版本记录；当前目录不含 Daidai 清单。
+- 持续用 `scoop info` / `choco info` 校验候选包名；安装前已做运行时校验，但目录仍可能随上游仓库变化。
+- 真实安装/UAC/卸载/升级只在 VM 验收；CI 不执行真实系统写入。
+- 增加安装失败后的回滚/重试策略；当前单项失败会继续后续项，已完成项保留。
 - 完善 Windows 代码签名与自动更新。
+- 便携版数据仍使用 Electron 默认 `%APPDATA%`，不是完全数据便携。
 
 ## 文档
 
 - 包管理底座决策：`docs/decisions/0001-package-managers.md`
+- 真实功能计划/验收：`docs/plans/2026-11-30-real-environment-features.md`、`docs/reports/2026-11-30-real-features.md`
+- 真实功能 UI 规格：`docs/design/2026-11-30-real-features-ui.md`
 - 测试入口：`docs/TESTING.md`
 - VMware Windows 11 测试手册：`docs/testing/vmware-windows11.md`
 - 测试基础设施计划/实施记录：`docs/plans/2026-11-30-testing-infrastructure.md`、`docs/reports/2026-11-30-testing-infrastructure.md`

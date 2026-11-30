@@ -1,7 +1,35 @@
+import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
 
-test.describe('Daidai Electron 外壳', () => {
-  test('启动后展示环境配置与安装清单', async ({ app, window }) => {
+async function waitForScan(window: Page): Promise<void> {
+  await expect(window.getByText(/项可配置/)).toBeVisible({ timeout: 30_000 })
+}
+
+async function navigate(window: Page, name: string): Promise<void> {
+  await window.getByRole('link', { name, exact: true }).click()
+}
+
+async function searchSoftware(window: Page, value: string): Promise<void> {
+  await window.getByRole('textbox', { name: '搜索软件' }).fill(value)
+}
+
+async function navigateHash(page: Page, hash: string): Promise<void> {
+  await page.evaluate((target: string) => {
+    window.location.hash = target
+  }, hash)
+}
+
+async function settle(window: Page): Promise<void> {
+  await window.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      })
+  )
+}
+
+test.describe('Daidai 真实环境功能', () => {
+  test('启动后展示真实系统摘要与空选择清单', async ({ app, window }) => {
     const userDataPath = await app.evaluate(({ app: electronApp }) =>
       electronApp.getPath('userData')
     )
@@ -11,45 +39,226 @@ test.describe('Daidai Electron 外壳', () => {
     await expect(window.getByRole('heading', { name: '环境配置' })).toBeVisible()
     await expect(window.getByRole('heading', { name: '安装清单' })).toBeVisible()
 
-    const startButton = window.getByRole('button', { name: '开始配置（4）' })
+    await waitForScan(window)
+    await expect(window.getByText(/Windows/).first()).toBeVisible()
+    await expect(window.getByText('示例本机')).toHaveCount(0)
+    await expect(window.getByText('示例数据')).toHaveCount(0)
+
+    const startButton = window.getByRole('button', { name: '开始安装（0）' })
+    await expect(startButton).toBeDisabled()
+    await expect(window.getByRole('button', { name: '刷新检测' })).toBeEnabled()
+  })
+
+  test('可选中未安装软件并打开安装确认', async ({ window }) => {
+    await waitForScan(window)
+    await searchSoftware(window, 'Zig')
+
+    const row = window.getByTestId('software-zig')
+    await expect(row).toBeVisible()
+
+    const checkbox = row.getByRole('checkbox')
+    await expect(checkbox).toBeEnabled()
+    await checkbox.click()
+
+    const startButton = window.getByRole('button', { name: '开始安装（1）' })
     await expect(startButton).toBeEnabled()
     await startButton.click()
 
     const dialog = window.getByRole('dialog')
-    await expect(dialog).toBeVisible()
-    await expect(dialog.getByRole('heading', { name: '配置预览' })).toBeVisible()
-    await dialog.getByRole('button', { name: '关闭', exact: true }).click()
+    await expect(dialog.getByRole('heading', { name: '确认安装' })).toBeVisible()
+    await expect(dialog.getByText('Zig', { exact: true })).toBeVisible()
+    await expect(dialog.getByText(/Scoop|Chocolatey/).first()).toBeVisible()
+    await dialog.getByRole('button', { name: '取消', exact: true }).click()
     await expect(dialog).toBeHidden()
   })
 
-  test('设置页显示三个底座并检测内置 Daidai', async ({ window }) => {
-    await window.getByRole('link', { name: '设置' }).click()
+  test('逐项设置会校验版本并保存到本地设置', async ({ window }) => {
+    await waitForScan(window)
+    await searchSoftware(window, 'Zig')
+
+    await window.getByRole('button', { name: '设置 Zig' }).click()
+    const dialog = window.getByRole('dialog')
+    await expect(dialog.getByRole('heading', { name: 'Zig' })).toBeVisible()
+
+    const version = dialog.getByLabel('版本')
+    await version.fill('1;calc')
+    await expect(dialog.getByText(/版本只能包含/)).toBeVisible()
+    await expect(dialog.getByRole('button', { name: '保存', exact: true })).toBeDisabled()
+
+    await version.fill('0.14.0')
+    await expect(dialog.getByRole('button', { name: '保存', exact: true })).toBeEnabled()
+    await dialog.getByRole('button', { name: '取消', exact: true }).click()
+    await expect(dialog).toBeHidden()
+  })
+
+  test('设置页显示真实底座状态并保持 Daidai 只读', async ({ window }) => {
+    await waitForScan(window)
+    await navigate(window, '设置')
 
     await expect(window.getByRole('heading', { name: '设置' })).toBeVisible()
     await expect(window.getByRole('heading', { name: '包管理底座' })).toBeVisible()
-    await expect(window.getByTestId('provider-daidai-status')).toHaveText('内置')
-    await expect(window.getByTestId('provider-scoop-status')).toHaveText(/已安装|未安装|检测异常/)
-    await expect(window.getByTestId('provider-chocolatey-status')).toHaveText(
-      /已安装|未安装|检测异常/
+    await expect(window.getByTestId('provider-daidai-status')).toContainText('内置')
+    await expect(window.getByTestId('provider-scoop-status')).toContainText(
+      /已安装|未安装|检测异常|尚未检测/
     )
+    await expect(window.getByTestId('provider-chocolatey-status')).toContainText(
+      /已安装|未安装|检测异常|尚未检测/
+    )
+    await expect(window.getByTestId('preference-auto')).toHaveAttribute('aria-pressed', 'true')
   })
 
-  test('强制 Scoop 时缺少包的已选项会禁用开始配置', async ({ window }) => {
-    await window.getByRole('link', { name: '设置' }).click()
-    await window.getByTestId('preference-scoop').click()
-    await window.getByRole('link', { name: '环境配置' }).click()
+  test('镜像源在临时用户目录中写入并恢复', async ({ window }) => {
+    await navigate(window, '镜像源')
+    await expect(window.getByRole('heading', { name: '镜像源' })).toBeVisible()
+    await expect(window.getByTestId('mirror-node')).toBeVisible({ timeout: 30_000 })
 
-    await expect(window.getByRole('button', { name: '开始配置（4）' })).toBeDisabled()
-    await expect(window.getByText(/当前底座下有 1 个已选软件不可用/).first()).toBeVisible()
+    const row = window.getByTestId('mirror-node')
+    await window.getByLabel('Node / npm 生态 镜像源').selectOption('npmmirror')
+    await row.getByRole('button', { name: '应用' }).click()
+
+    const dialog = window.getByRole('dialog')
+    await expect(dialog.getByRole('heading', { name: '应用镜像源' })).toBeVisible()
+    await dialog.getByRole('button', { name: '确认应用' }).click()
+    await expect(window.getByText(/已将 Node \/ npm 生态 切换为 npmmirror/)).toBeVisible()
+    await expect(row).toContainText('registry.npmmirror.com')
+
+    await row.getByRole('button', { name: '恢复官方源' }).click()
+    await expect(window.getByText(/已恢复 Node \/ npm 生态 官方源/)).toBeVisible()
+    await expect(row).toContainText('registry.npmjs.org')
   })
 
-  test('强制 Daidai 时机器级软件显示管理员锁', async ({ window }) => {
-    await window.getByRole('link', { name: '设置' }).click()
-    await window.getByTestId('preference-daidai').click()
-    await window.getByRole('link', { name: '环境配置' }).click()
+  test('环境变量新增/删除并写入运行记录', async ({ window }) => {
+    await navigate(window, '环境变量')
+    await expect(window.getByRole('heading', { name: '环境变量' })).toBeVisible()
+    await expect(window.getByRole('heading', { name: '用户 PATH' })).toBeVisible()
 
-    await expect(window.getByRole('button', { name: '开始配置（4）' })).toBeEnabled()
-    await expect(window.getByTestId('software-postgresql')).toContainText('需要管理员权限')
-    await expect(window.getByTestId('software-pnpm')).not.toContainText('需要管理员权限')
+    await window.getByRole('button', { name: '新建变量' }).click()
+    const dialog = window.getByRole('dialog')
+    await expect(dialog.getByRole('heading', { name: '新建环境变量' })).toBeVisible()
+    await dialog.getByLabel('名称').fill('DAIDAI_E2E_VAR')
+    await dialog.getByLabel('值').fill('hello')
+    await dialog.getByRole('button', { name: '保存', exact: true }).click()
+    await expect(window.getByText('DAIDAI_E2E_VAR', { exact: true })).toBeVisible()
+
+    await window.getByRole('button', { name: '删除 DAIDAI_E2E_VAR' }).click()
+    const confirm = window.getByRole('dialog')
+    await expect(confirm.getByRole('heading', { name: '删除环境变量' })).toBeVisible()
+    await confirm.getByRole('button', { name: '确认删除' }).click()
+    await expect(window.getByText('DAIDAI_E2E_VAR', { exact: true })).toHaveCount(0)
+
+    await navigate(window, '运行记录')
+    await expect(window.getByRole('heading', { name: '运行记录' })).toBeVisible()
+    await expect(window.getByText('设置环境变量 DAIDAI_E2E_VAR')).toBeVisible()
+    await expect(window.getByText('删除环境变量 DAIDAI_E2E_VAR')).toBeVisible()
+  })
+
+  test('配置方案可保存、应用与删除', async ({ window }) => {
+    await waitForScan(window)
+    await searchSoftware(window, 'Zig')
+    await window.getByTestId('software-zig').getByRole('checkbox').click()
+
+    await navigate(window, '配置分享')
+    await expect(window.getByRole('heading', { name: '配置分享' })).toBeVisible()
+
+    await window.getByRole('button', { name: '保存当前配置' }).first().click()
+    const dialog = window.getByRole('dialog')
+    await expect(dialog.getByRole('heading', { name: '保存当前配置' })).toBeVisible()
+    await dialog.getByLabel('方案名称').fill('E2E 方案')
+    await dialog.getByRole('button', { name: '保存', exact: true }).click()
+
+    await expect(window.getByText('E2E 方案', { exact: true })).toBeVisible()
+    await window.getByRole('button', { name: '应用' }).first().click()
+    await expect(window.getByText(/已载入 1 项，尚未写入系统/).first()).toBeVisible()
+
+    await window.getByRole('button', { name: '删除' }).first().click()
+    const confirm = window.getByRole('dialog')
+    await expect(confirm.getByRole('heading', { name: '删除配置方案' })).toBeVisible()
+    await confirm.getByRole('button', { name: '确认删除' }).click()
+    await expect(window.getByText('E2E 方案', { exact: true })).toHaveCount(0)
+  })
+
+  test('390 宽度无横向滚动，矮视口弹窗可滚动', async ({ app, window }) => {
+    await waitForScan(window)
+
+    await app.evaluate(({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows()[0]
+      win?.setSize(390, 844)
+    })
+
+    const routes = ['#/', '#/mirrors', '#/environment', '#/presets', '#/logs', '#/settings']
+
+    for (const route of routes) {
+      await navigateHash(window, route)
+      await settle(window)
+
+      const diagnostics = await window.evaluate(() => {
+        const main = document.querySelector('main')
+        if (main === null) {
+          return {
+            overflow: true,
+            offenders: [] as string[]
+          }
+        }
+
+        const overflows =
+          main.scrollWidth > main.clientWidth + 1 ||
+          document.documentElement.scrollWidth > document.documentElement.clientWidth + 1
+
+        const mainRight = main.getBoundingClientRect().right
+        const describe = (element: HTMLElement): string => {
+          const rect = element.getBoundingClientRect()
+          return `${element.tagName.toLowerCase()}.${String(element.className).slice(0, 70)} w=${Math.round(rect.width)} right=${Math.round(rect.right)} sw=${element.scrollWidth} cw=${element.clientWidth}`
+        }
+        const offenders = [
+          ...new Set([
+            ...[...main.querySelectorAll<HTMLElement>('*')]
+              .filter((element) => {
+                const rect = element.getBoundingClientRect()
+                return rect.width > 0 && rect.right > mainRight + 1
+              })
+              .map(describe),
+            ...[...main.querySelectorAll<HTMLElement>('*')]
+              .filter((element) => element.scrollWidth > element.clientWidth + 1)
+              .map(describe)
+          ])
+        ].slice(0, 10)
+
+        const summary = `main sw=${main.scrollWidth} cw=${main.clientWidth} doc sw=${document.documentElement.scrollWidth} cw=${document.documentElement.clientWidth} body sw=${document.body.scrollWidth} cw=${document.body.clientWidth}`
+
+        return { overflow: overflows, offenders: [summary, ...offenders] }
+      })
+
+      expect(
+        diagnostics.overflow,
+        `route ${route} should not overflow horizontally: ${diagnostics.offenders.join(' | ')}`
+      ).toBe(false)
+    }
+
+    await app.evaluate(({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows()[0]
+      win?.setSize(393, 420)
+    })
+
+    await navigateHash(window, '#/')
+    await settle(window)
+    await searchSoftware(window, 'Zig')
+    await window.getByRole('button', { name: '设置 Zig' }).click()
+
+    const dialog = window.getByRole('dialog')
+    await expect(dialog).toBeVisible()
+
+    const metrics = await dialog.evaluate((element) => ({
+      scrollHeight: element.scrollHeight,
+      clientHeight: element.clientHeight
+    }))
+    expect(metrics.scrollHeight).toBeGreaterThanOrEqual(metrics.clientHeight)
+
+    if (metrics.scrollHeight > metrics.clientHeight) {
+      const scrolled = await dialog.evaluate((element) => {
+        element.scrollTop = element.scrollHeight
+        return element.scrollTop
+      })
+      expect(scrolled).toBeGreaterThan(0)
+    }
   })
 })

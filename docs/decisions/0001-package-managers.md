@@ -126,3 +126,13 @@ src/renderer/src/
 - 未实现：Daidai manifest/下载/哈希/静默安装/解压、外部底座一键安装、UAC 流程、真实已安装状态接入、单项覆盖 UI。
 - 计划与验收：`docs/plans/2026-11-29-package-manager-contract.md`、`docs/reports/2026-11-29-package-manager-contract.md`、`docs/plans/2026-11-29-daidai-provider.md`、`docs/reports/2026-11-29-daidai-provider.md`。
 - 2026-11-29：生产构建 inspector 设置页 0 FAIL / 0 WARN，环境页 0 FAIL / 1 WARN（元信息字号）；Electron 内置检测状态待真机截图。
+
+## 2026-11-30 更新：真实安装与 UAC
+
+- Scoop/Chocolatey 已接入真实应用内能力：底座一键安装、安装/卸载/升级队列、安装前 `scoop info` / `choco info` 校验、Scoop 用户级/全局范围、Chocolatey 与 Scoop 全局逐项 UAC。
+- 真实已安装状态来自 `scoop export`、`choco list --local-only`、Daidai `installed.json` 与 `where.exe` 可执行文件探测；软件目录移除示例状态/版本/体积。
+- 软件目录迁移到 `src/shared/catalog.ts`，约 78 项真实候选包引用；目录不包含 Daidai 清单，auto 仍永不选择 Daidai。全局偏好为 Daidai 时软件不可用，设置页提示切换。
+- 逐项覆盖 UI 已实现：provider、版本锁定、Scoop 用户级/全局；Chocolatey 固定机器级，不提供虚假目录覆盖。
+- 真实安装/UAC/卸载/升级只在 VMware Windows 11 中验收；CI 与宿主机 E2E 不执行。镜像源/环境变量 E2E 只写临时目录/临时 JSON。
+- Daidai 直装引擎仍未实现：manifest、下载、哈希、解压、自定义目录与 `installed.json` 写入仍是后续目标。
+- 计划与验收：`docs/plans/2026-11-30-real-environment-features.md`、`docs/reports/2026-11-30-real-features.md`。
