@@ -88,6 +88,14 @@ export function isPackageProviderId(value: unknown): value is PackageProviderId 
   return value === 'scoop' || value === 'chocolatey' || value === 'daidai'
 }
 
+export function isAutoProviderId(value: unknown): value is AutoProviderId {
+  return value === 'scoop' || value === 'chocolatey'
+}
+
+export function isPackageManagerPreference(value: unknown): value is PackageManagerPreference {
+  return value === 'auto' || isPackageProviderId(value)
+}
+
 export function isDaidaiPackageRef(ref: PackageRef): ref is DaidaiPackageRef {
   return 'strategy' in ref && 'scope' in ref
 }

@@ -1,7 +1,12 @@
 import type { InstallRequestItem } from './install-plan'
-import type { AutoProviderId, PackageProviderId } from './package-managers'
+import type {
+  AutoProviderId,
+  InstallScope,
+  PackageManagerPreference,
+  PackageProviderId
+} from './package-managers'
 
-export type InstallAction = 'install' | 'uninstall' | 'upgrade'
+export type InstallAction = 'install' | 'uninstall' | 'upgrade' | 'bootstrap'
 
 export type InstallPhase =
   | 'queued'
@@ -43,6 +48,8 @@ export interface InstallJobResult {
 }
 
 export interface InstallJobRequest {
+  readonly jobId: string
+  readonly preference: PackageManagerPreference
   readonly items: readonly InstallRequestItem[]
 }
 
@@ -51,12 +58,31 @@ export interface InstallJobRequest {
  * 不接受渲染器传入的包名、命令或路径。
  */
 export interface PackageActionRequest {
+  readonly jobId: string
   readonly itemId: string
+  readonly provider: AutoProviderId
+  readonly scope: InstallScope
+}
+
+export interface BootstrapRequest {
+  readonly jobId: string
   readonly provider: AutoProviderId
 }
 
+export interface CancelJobRequest {
+  readonly jobId: string
+}
+
+export const JOB_ID_PATTERN = /^[A-Za-z0-9-]{8,64}$/
+
+export function isJobId(value: unknown): value is string {
+  return typeof value === 'string' && JOB_ID_PATTERN.test(value)
+}
+
 export function isInstallAction(value: unknown): value is InstallAction {
-  return value === 'install' || value === 'uninstall' || value === 'upgrade'
+  return (
+    value === 'install' || value === 'uninstall' || value === 'upgrade' || value === 'bootstrap'
+  )
 }
 
 export function isInstallPhase(value: unknown): value is InstallPhase {

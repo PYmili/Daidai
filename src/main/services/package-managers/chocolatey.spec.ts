@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from 'vitest'
 import {
+  buildChocolateyInfoArgs,
   buildChocolateyInstallArgs,
   buildChocolateyUninstallArgs,
   buildChocolateyUpgradeArgs,
@@ -42,6 +43,25 @@ describe('chocolatey provider', () => {
       '--yes',
       '--no-progress'
     ])
+    expect(buildChocolateyInfoArgs(vscode)).toEqual(['info', 'vscode'])
+  })
+
+  it('adds version pins and rejects unsafe versions', () => {
+    expect(buildChocolateyInstallArgs({ id: 'git' }, { version: '2.50.1' })).toEqual([
+      'install',
+      'git',
+      '--yes',
+      '--no-progress',
+      '--version=2.50.1'
+    ])
+    expect(buildChocolateyUpgradeArgs({ id: 'git' }, { version: '2.50.1' })).toEqual([
+      'upgrade',
+      'git',
+      '--yes',
+      '--no-progress',
+      '--version=2.50.1'
+    ])
+    expect(() => buildChocolateyInstallArgs({ id: 'git' }, { version: '1;calc' })).toThrow()
   })
 
   it('rejects unsafe package identifiers', () => {

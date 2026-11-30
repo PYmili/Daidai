@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
@@ -25,7 +25,11 @@ function isolatedEnv(root: string): Record<string, string> {
 
   env.APPDATA = join(root, 'AppData', 'Roaming')
   env.LOCALAPPDATA = join(root, 'AppData', 'Local')
+  env.USERPROFILE = join(root, 'UserProfile')
+  env.HOME = join(root, 'UserProfile')
   env.DAIDAI_USER_DATA_DIR = join(root, 'UserData')
+  env.DAIDAI_E2E_ENV_FILE = join(root, 'UserData', 'e2e-env.json')
+  env.DAIDAI_ALLOW_NARROW_WINDOW = '1'
   env.TEMP = join(root, 'Temp')
   env.TMP = join(root, 'Temp')
 
@@ -42,15 +46,18 @@ export const test = base.extend<DaidaiFixtures>({
     const root = await mkdtemp(join(tmpdir(), 'daidai-e2e-'))
     const appData = join(root, 'AppData', 'Roaming')
     const localAppData = join(root, 'AppData', 'Local')
+    const userProfile = join(root, 'UserProfile')
     const userData = join(root, 'UserData')
     const temp = join(root, 'Temp')
 
     await Promise.all([
       mkdir(appData, { recursive: true }),
       mkdir(localAppData, { recursive: true }),
+      mkdir(userProfile, { recursive: true }),
       mkdir(userData, { recursive: true }),
       mkdir(temp, { recursive: true })
     ])
+    await writeFile(join(userData, 'e2e-env.json'), '{}\n', 'utf8')
 
     let electronApp: ElectronApplication | undefined
 

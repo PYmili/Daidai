@@ -1,9 +1,9 @@
 import { findSoftwareItem, type SoftwareItem } from './catalog'
 import {
   packageRefRequiresElevation,
+  type AutoProviderId,
   type InstallScope,
   type PackageManagerPreference,
-  type PackageProviderId,
   type PackageRef
 } from './package-managers'
 import {
@@ -21,7 +21,7 @@ export interface InstallRequestItem {
 export interface InstallPlanItem {
   readonly itemId: string
   readonly item: SoftwareItem
-  readonly provider: PackageProviderId
+  readonly provider: AutoProviderId
   readonly packageRef: PackageRef
   readonly version: string | null
   readonly scope: InstallScope

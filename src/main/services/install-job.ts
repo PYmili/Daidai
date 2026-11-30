@@ -1,0 +1,897 @@
+import { findSoftwareItem } from '@shared/catalog'
+import { buildInstallPlan, type InstallPlanItem } from '@shared/install-plan'
+import type {
+  BootstrapRequest,
+  CancelJobRequest,
+  InstallJobItemResult,
+  InstallJobRequest,
+  InstallJobResult,
+  InstallPhase,
+  InstallProgressEvent,
+  PackageActionRequest
+} from '@shared/install-job'
+import { isJobId } from '@shared/install-job'
+import {
+  isAutoProviderId,
+  isPackageManagerPreference,
+  type AutoProviderId,
+  type ProviderStatus
+} from '@shared/package-managers'
+import { isInstallScope, normalizeSoftwareSettings } from '@shared/software-settings'
+import { bootstrapProgressEvent, bootstrapProvider } from './bootstrap'
+import { runPowerShellScript } from './elevation'
+import {
+  detectPackageManagers,
+  listInstalledPackages,
+  type PackageManagerDetectionContext
+} from './package-managers'
+import {
+  buildChocolateyInfoArgs,
+  buildChocolateyInstallArgs,
+  buildChocolateyUninstallArgs,
+  buildChocolateyUpgradeArgs
+} from './package-managers/chocolatey'
+import {
+  CommandExecutionError,
+  refreshProcessPath,
+  runCommand,
+  runScoop,
+  runScoopStreaming,
+  toErrorMessage
+} from './package-managers/command'
+import {
+  buildScoopBucketAddArgs,
+  buildScoopInfoArgs,
+  buildScoopInstallArgs,
+  buildScoopUninstallArgs,
+  buildScoopUpdateArgs,
+  parseScoopBucketNames
+} from './package-managers/scoop'
+import { appendRunLog } from './runs'
+
+const INSTALL_TIMEOUT_MS = 30 * 60_000
+const INFO_TIMEOUT_MS = 90_000
+const MAX_MESSAGE_LENGTH = 240
+const MAX_ITEMS = 100
+
+const controllers = new Map<string, AbortController>()
+
+export type ProgressEmitter = (event: InstallProgressEvent) => void
+
+class JobCancelledError extends Error {
+  constructor() {
+    super('任务已取消。')
+    this.name = 'JobCancelledError'
+  }
+}
+
+export type ParsedInstallRequest =
+  | { readonly ok: true; readonly request: InstallJobRequest }
+  | { readonly ok: false; readonly message: string }
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+export function parseInstallJobRequest(input: unknown): ParsedInstallRequest {
+  if (!isRecord(input)) {
+    return { ok: false, message: '安装请求必须是对象。' }
+  }
+
+  if (!isJobId(input.jobId)) {
+    return { ok: false, message: '安装任务 ID 无效。' }
+  }
+
+  if (!isPackageManagerPreference(input.preference)) {
+    return { ok: false, message: '底座偏好无效。' }
+  }
+
+  if (!Array.isArray(input.items) || input.items.length === 0) {
+    return { ok: false, message: '至少选择一个软件。' }
+  }
+
+  if (input.items.length > MAX_ITEMS) {
+    return { ok: false, message: `一次最多安装 ${MAX_ITEMS} 个软件。` }
+  }
+
+  const items: InstallJobRequest['items'][number][] = []
+
+  for (const raw of input.items) {
+    if (!isRecord(raw) || typeof raw.itemId !== 'string' || raw.itemId === '') {
+      return { ok: false, message: '安装条目缺少 itemId。' }
+    }
+
+    items.push({
+      itemId: raw.itemId,
+      settings: normalizeSoftwareSettings(raw.settings)
+    })
+  }
+
+  return {
+    ok: true,
+    request: {
+      jobId: input.jobId,
+      preference: input.preference,
+      items
+    }
+  }
+}
+
+export type ParsedActionRequest =
+  | { readonly ok: true; readonly request: PackageActionRequest }
+  | { readonly ok: false; readonly message: string }
+
+export function parsePackageActionRequest(input: unknown): ParsedActionRequest {
+  if (!isRecord(input)) {
+    return { ok: false, message: '操作请求必须是对象。' }
+  }
+
+  if (!isJobId(input.jobId)) {
+    return { ok: false, message: '任务 ID 无效。' }
+  }
+
+  if (typeof input.itemId !== 'string' || input.itemId === '') {
+    return { ok: false, message: '缺少软件 ID。' }
+  }
+
+  if (!isAutoProviderId(input.provider)) {
+    return { ok: false, message: '底座必须是 Scoop 或 Chocolatey。' }
+  }
+
+  if (!isInstallScope(input.scope)) {
+    return { ok: false, message: '安装范围无效。' }
+  }
+
+  return {
+    ok: true,
+    request: {
+      jobId: input.jobId,
+      itemId: input.itemId,
+      provider: input.provider,
+      scope: input.scope
+    }
+  }
+}
+
+export type ParsedBootstrapRequest =
+  | { readonly ok: true; readonly request: BootstrapRequest }
+  | { readonly ok: false; readonly message: string }
+
+export function parseBootstrapRequest(input: unknown): ParsedBootstrapRequest {
+  if (!isRecord(input) || !isJobId(input.jobId) || !isAutoProviderId(input.provider)) {
+    return { ok: false, message: '底座安装请求无效。' }
+  }
+
+  return { ok: true, request: { jobId: input.jobId, provider: input.provider } }
+}
+
+export function parseCancelRequest(input: unknown): CancelJobRequest | null {
+  if (!isRecord(input) || !isJobId(input.jobId)) {
+    return null
+  }
+
+  return { jobId: input.jobId }
+}
+
+export function cancelInstallJob(jobId: string): boolean {
+  const controller = controllers.get(jobId)
+
+  if (controller === undefined) {
+    return false
+  }
+
+  controller.abort()
+  return true
+}
+
+export function isJobActive(jobId: string): boolean {
+  return controllers.has(jobId)
+}
+
+function cleanMessage(raw: string): string {
+  const text = raw.replace(/\s+/g, ' ').trim()
+  return text.length > MAX_MESSAGE_LENGTH ? `${text.slice(0, MAX_MESSAGE_LENGTH)}…` : text
+}
+
+function describeError(error: unknown): string {
+  if (error instanceof CommandExecutionError) {
+    const stderr = error.stderr.trim()
+    return stderr === '' ? error.message : `${error.message}\n${stderr}`
+  }
+
+  return toErrorMessage(error)
+}
+
+function tail(text: string, length = 2000): string {
+  return text.length > length ? text.slice(-length) : text
+}
+
+function psLiteral(value: string): string {
+  return `'${value.replace(/'/g, "''")}'`
+}
+
+function psArray(values: readonly string[]): string {
+  return `@(${values.map(psLiteral).join(', ')})`
+}
+
+function providerStatus(
+  statuses: readonly ProviderStatus[],
+  provider: AutoProviderId
+): ProviderStatus | undefined {
+  return statuses.find((status) => status.id === provider)
+}
+
+function ensureProviderInstalled(
+  statuses: readonly ProviderStatus[],
+  provider: AutoProviderId
+): void {
+  const status = providerStatus(statuses, provider)
+
+  if (status === undefined || !status.installed) {
+    const label = provider === 'scoop' ? 'Scoop' : 'Chocolatey'
+    throw new Error(`${label} 未安装；请先在设置页安装底座。`)
+  }
+}
+
+function emitProgress(
+  emit: ProgressEmitter,
+  jobId: string,
+  action: InstallProgressEvent['action'],
+  itemId: string,
+  itemName: string,
+  phase: InstallPhase,
+  message: string,
+  index: number,
+  total: number
+): void {
+  emit({
+    jobId,
+    action,
+    itemId,
+    itemName,
+    phase,
+    message: cleanMessage(message),
+    index,
+    total
+  })
+}
+
+async function ensureScoopBucket(
+  bucket: string | undefined,
+  emit: ProgressEmitter,
+  jobId: string,
+  itemId: string,
+  itemName: string,
+  index: number,
+  total: number
+): Promise<void> {
+  if (bucket === undefined) {
+    return
+  }
+
+  const output = await runScoop(['bucket', 'list'], 30_000)
+  const names = parseScoopBucketNames(output).map((name) => name.toLocaleLowerCase('en-US'))
+
+  if (names.includes(bucket.toLocaleLowerCase('en-US'))) {
+    return
+  }
+
+  emitProgress(
+    emit,
+    jobId,
+    'install',
+    itemId,
+    itemName,
+    'preparing',
+    `添加 Scoop bucket：${bucket}`,
+    index,
+    total
+  )
+  await runScoop(buildScoopBucketAddArgs(bucket), 120_000)
+}
+
+async function verifyPackageExists(plan: InstallPlanItem): Promise<void> {
+  if (plan.provider === 'scoop') {
+    await runScoop(buildScoopInfoArgs(plan.packageRef), INFO_TIMEOUT_MS)
+    return
+  }
+
+  await runCommand('choco', buildChocolateyInfoArgs(plan.packageRef), INFO_TIMEOUT_MS)
+}
+
+async function verifyInstalled(
+  plan: InstallPlanItem,
+  context: PackageManagerDetectionContext
+): Promise<boolean> {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const list = await listInstalledPackages(plan.provider, context)
+    const found = list.packages.some(
+      (pkg) => pkg.id.toLocaleLowerCase('en-US') === plan.packageRef.id.toLocaleLowerCase('en-US')
+    )
+
+    if (found) {
+      return true
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 800))
+  }
+
+  return false
+}
+
+async function runScoopUserCommand(
+  args: readonly string[],
+  emit: ProgressEmitter,
+  jobId: string,
+  itemId: string,
+  itemName: string,
+  index: number,
+  total: number,
+  action: InstallProgressEvent['action']
+): Promise<string> {
+  const result = await runScoopStreaming(args, {
+    timeoutMs: INSTALL_TIMEOUT_MS,
+    onLine: (line) => {
+      emitProgress(emit, jobId, action, itemId, itemName, 'running', line, index, total)
+    },
+    onStderr: (line) => {
+      emitProgress(emit, jobId, action, itemId, itemName, 'running', line, index, total)
+    }
+  })
+
+  if (result.code !== 0) {
+    throw new Error(`scoop 退出码 ${String(result.code)}\n${tail(result.stderr || result.stdout)}`)
+  }
+
+  return [result.stdout, result.stderr].filter(Boolean).join('\n')
+}
+
+async function runElevatedProviderCommand(
+  provider: AutoProviderId,
+  args: readonly string[],
+  allowRebootCode: boolean,
+  emit: ProgressEmitter,
+  jobId: string,
+  itemId: string,
+  itemName: string,
+  index: number,
+  total: number,
+  action: InstallProgressEvent['action']
+): Promise<string> {
+  emitProgress(
+    emit,
+    jobId,
+    action,
+    itemId,
+    itemName,
+    'elevating',
+    '等待 UAC 授权（需要管理员权限）',
+    index,
+    total
+  )
+
+  const command = provider === 'scoop' ? 'scoop' : 'choco'
+  const validCodes = allowRebootCode ? '$code -ne 0 -and $code -ne 3010' : '$code -ne 0'
+  const script = [
+    "$ErrorActionPreference = 'Stop'",
+    "$ProgressPreference = 'SilentlyContinue'",
+    `$arguments = ${psArray(args)}`,
+    `& ${command} @arguments`,
+    '$code = $LASTEXITCODE',
+    `if (${validCodes}) { throw "${command} 退出码 $code" }`
+  ].join('\n')
+
+  const result = await runPowerShellScript(`${action}-${provider}-${itemId}`, script, {
+    elevate: true,
+    timeoutMs: INSTALL_TIMEOUT_MS
+  })
+
+  if (result.cancelled) {
+    throw new JobCancelledError()
+  }
+
+  if (!result.ok) {
+    throw new Error(result.error ?? `${provider} 执行失败。`)
+  }
+
+  return result.output
+}
+
+async function performInstall(
+  plan: InstallPlanItem,
+  context: PackageManagerDetectionContext,
+  statuses: readonly ProviderStatus[],
+  request: InstallJobRequest,
+  emit: ProgressEmitter,
+  index: number
+): Promise<{ status: InstallJobItemResult['status']; message: string; output: string }> {
+  const total = request.items.length
+  const itemName = plan.item.name
+  const jobId = request.jobId
+
+  emitProgress(
+    emit,
+    jobId,
+    'install',
+    plan.itemId,
+    itemName,
+    'preparing',
+    '校验安装包',
+    index,
+    total
+  )
+  ensureProviderInstalled(statuses, plan.provider)
+
+  if (plan.provider === 'scoop') {
+    await ensureScoopBucket(
+      plan.packageRef.bucket,
+      emit,
+      jobId,
+      plan.itemId,
+      itemName,
+      index,
+      total
+    )
+  }
+
+  await verifyPackageExists(plan)
+
+  const args =
+    plan.provider === 'scoop'
+      ? buildScoopInstallArgs(plan.packageRef, {
+          version: plan.version,
+          global: plan.scope === 'global'
+        })
+      : buildChocolateyInstallArgs(plan.packageRef, { version: plan.version })
+
+  emitProgress(
+    emit,
+    jobId,
+    'install',
+    plan.itemId,
+    itemName,
+    'running',
+    `开始安装（${plan.provider}${plan.version === null ? '，最新版' : `，${plan.version}`}）`,
+    index,
+    total
+  )
+
+  const output =
+    plan.provider === 'scoop' && plan.scope === 'user'
+      ? await runScoopUserCommand(args, emit, jobId, plan.itemId, itemName, index, total, 'install')
+      : await runElevatedProviderCommand(
+          plan.provider,
+          args,
+          plan.provider === 'chocolatey',
+          emit,
+          jobId,
+          plan.itemId,
+          itemName,
+          index,
+          total,
+          'install'
+        )
+
+  emitProgress(
+    emit,
+    jobId,
+    'install',
+    plan.itemId,
+    itemName,
+    'verifying',
+    '校验安装结果',
+    index,
+    total
+  )
+  const installed = await verifyInstalled(plan, context)
+
+  return {
+    status: 'done',
+    message: installed
+      ? `已安装 ${itemName}`
+      : `安装命令已完成，但列表中暂未出现 ${itemName}；请刷新检测。`,
+    output
+  }
+}
+
+async function performPackageAction(
+  request: PackageActionRequest,
+  action: 'uninstall' | 'upgrade',
+  statuses: readonly ProviderStatus[],
+  emit: ProgressEmitter,
+  index: number,
+  total: number
+): Promise<{ status: InstallJobItemResult['status']; message: string; output: string }> {
+  const item = findSoftwareItem(request.itemId)
+
+  if (item === undefined) {
+    throw new Error(`未知的软件：${request.itemId}`)
+  }
+
+  const ref = item.packages[request.provider]
+  if (ref === undefined) {
+    throw new Error(`「${item.name}」没有 ${request.provider} 包引用。`)
+  }
+
+  ensureProviderInstalled(statuses, request.provider)
+
+  const args =
+    action === 'uninstall'
+      ? request.provider === 'scoop'
+        ? buildScoopUninstallArgs(ref, { global: request.scope === 'global' })
+        : buildChocolateyUninstallArgs(ref)
+      : request.provider === 'scoop'
+        ? buildScoopUpdateArgs(ref, { global: request.scope === 'global' })
+        : buildChocolateyUpgradeArgs(ref)
+
+  emitProgress(
+    emit,
+    request.jobId,
+    action,
+    item.id,
+    item.name,
+    'running',
+    `${action === 'uninstall' ? '正在卸载' : '正在升级'} ${item.name}`,
+    index,
+    total
+  )
+
+  const output =
+    request.provider === 'scoop' && request.scope === 'user'
+      ? await runScoopUserCommand(
+          args,
+          emit,
+          request.jobId,
+          item.id,
+          item.name,
+          index,
+          total,
+          action
+        )
+      : await runElevatedProviderCommand(
+          request.provider,
+          args,
+          request.provider === 'chocolatey',
+          emit,
+          request.jobId,
+          item.id,
+          item.name,
+          index,
+          total,
+          action
+        )
+
+  return {
+    status: 'done',
+    message: action === 'uninstall' ? `已卸载 ${item.name}` : `已升级 ${item.name}`,
+    output
+  }
+}
+
+function failedResult(
+  itemId: string,
+  itemName: string,
+  provider: InstallJobItemResult['provider'],
+  message: string,
+  startedAt: number
+): InstallJobItemResult {
+  return {
+    itemId,
+    itemName,
+    provider,
+    status: 'failed',
+    message: cleanMessage(message),
+    durationMs: Date.now() - startedAt
+  }
+}
+
+export async function runInstallJob(
+  request: InstallJobRequest,
+  context: PackageManagerDetectionContext,
+  emit: ProgressEmitter
+): Promise<InstallJobResult> {
+  const startedAt = new Date().toISOString()
+  const controller = new AbortController()
+  controllers.set(request.jobId, controller)
+
+  await refreshProcessPath()
+  const detection = await detectPackageManagers(context)
+  const planResult = buildInstallPlan(request.items, request.preference)
+
+  if (!planResult.ok) {
+    controllers.delete(request.jobId)
+    throw new Error(planResult.errors.map((error) => error.message).join('\n'))
+  }
+
+  const plan = planResult.plan
+  const results: InstallJobItemResult[] = []
+  let cancelled = false
+
+  try {
+    for (let index = 0; index < plan.length; index += 1) {
+      const item = plan[index]
+      if (item === undefined) {
+        continue
+      }
+
+      const itemStarted = Date.now()
+
+      if (cancelled || controller.signal.aborted) {
+        cancelled = true
+        emitProgress(
+          emit,
+          request.jobId,
+          'install',
+          item.itemId,
+          item.item.name,
+          'cancelled',
+          '任务已取消，未开始。',
+          index + 1,
+          plan.length
+        )
+        results.push({
+          itemId: item.itemId,
+          itemName: item.item.name,
+          provider: item.provider,
+          status: 'cancelled',
+          message: '任务已取消，未开始。',
+          durationMs: 0
+        })
+        continue
+      }
+
+      try {
+        const outcome = await performInstall(
+          item,
+          context,
+          detection.providers,
+          request,
+          emit,
+          index + 1
+        )
+        results.push({
+          itemId: item.itemId,
+          itemName: item.item.name,
+          provider: item.provider,
+          status: outcome.status,
+          message: cleanMessage(outcome.message),
+          durationMs: Date.now() - itemStarted
+        })
+        emitProgress(
+          emit,
+          request.jobId,
+          'install',
+          item.itemId,
+          item.item.name,
+          'done',
+          outcome.message,
+          index + 1,
+          plan.length
+        )
+        await appendRunLog(context.daidaiUserDataPath, {
+          kind: 'install',
+          title: `安装 ${item.item.name}`,
+          status: 'success',
+          detail: `${item.provider} · ${item.version ?? '最新版'} · ${item.scope} · ${outcome.message}`,
+          output: outcome.output,
+          jobId: request.jobId
+        })
+      } catch (error) {
+        if (error instanceof JobCancelledError) {
+          cancelled = true
+          results.push({
+            itemId: item.itemId,
+            itemName: item.item.name,
+            provider: item.provider,
+            status: 'cancelled',
+            message: 'UAC 授权已取消。',
+            durationMs: Date.now() - itemStarted
+          })
+          emitProgress(
+            emit,
+            request.jobId,
+            'install',
+            item.itemId,
+            item.item.name,
+            'cancelled',
+            'UAC 授权已取消。',
+            index + 1,
+            plan.length
+          )
+          await appendRunLog(context.daidaiUserDataPath, {
+            kind: 'install',
+            title: `安装 ${item.item.name}`,
+            status: 'cancelled',
+            detail: 'UAC 授权已取消，未写入机器级状态。',
+            jobId: request.jobId
+          })
+          continue
+        }
+
+        const message = describeError(error)
+        results.push(failedResult(item.itemId, item.item.name, item.provider, message, itemStarted))
+        emitProgress(
+          emit,
+          request.jobId,
+          'install',
+          item.itemId,
+          item.item.name,
+          'failed',
+          message,
+          index + 1,
+          plan.length
+        )
+        await appendRunLog(context.daidaiUserDataPath, {
+          kind: 'install',
+          title: `安装 ${item.item.name}`,
+          status: 'failed',
+          detail: `${item.provider} · ${item.version ?? '最新版'} · ${item.scope}`,
+          output: message,
+          jobId: request.jobId
+        })
+      }
+    }
+
+    const successCount = results.filter((result) => result.status === 'done').length
+    const failedCount = results.filter((result) => result.status === 'failed').length
+    const cancelledCount = results.filter((result) => result.status === 'cancelled').length
+
+    await appendRunLog(context.daidaiUserDataPath, {
+      kind: 'install',
+      title: '安装队列完成',
+      status: failedCount > 0 ? 'failed' : cancelledCount > 0 ? 'cancelled' : 'success',
+      detail: `${successCount} 成功 · ${failedCount} 失败 · ${cancelledCount} 取消`,
+      jobId: request.jobId
+    })
+
+    return {
+      jobId: request.jobId,
+      action: 'install',
+      startedAt,
+      finishedAt: new Date().toISOString(),
+      results
+    }
+  } finally {
+    controllers.delete(request.jobId)
+  }
+}
+
+export async function runPackageAction(
+  request: PackageActionRequest,
+  action: 'uninstall' | 'upgrade',
+  context: PackageManagerDetectionContext,
+  emit: ProgressEmitter
+): Promise<InstallJobResult> {
+  const startedAt = new Date().toISOString()
+  const controller = new AbortController()
+  controllers.set(request.jobId, controller)
+
+  await refreshProcessPath()
+  const detection = await detectPackageManagers(context)
+  const item = findSoftwareItem(request.itemId)
+  const itemName = item?.name ?? request.itemId
+  const itemStarted = Date.now()
+
+  try {
+    if (controller.signal.aborted) {
+      throw new JobCancelledError()
+    }
+
+    const outcome = await performPackageAction(request, action, detection.providers, emit, 1, 1)
+
+    emitProgress(
+      emit,
+      request.jobId,
+      action,
+      request.itemId,
+      itemName,
+      'done',
+      outcome.message,
+      1,
+      1
+    )
+
+    await appendRunLog(context.daidaiUserDataPath, {
+      kind: action,
+      title: `${action === 'uninstall' ? '卸载' : '升级'} ${itemName}`,
+      status: 'success',
+      detail: `${request.provider} · ${request.scope} · ${outcome.message}`,
+      output: outcome.output,
+      jobId: request.jobId
+    })
+
+    return {
+      jobId: request.jobId,
+      action,
+      startedAt,
+      finishedAt: new Date().toISOString(),
+      results: [
+        {
+          itemId: request.itemId,
+          itemName,
+          provider: request.provider,
+          status: 'done',
+          message: outcome.message,
+          durationMs: Date.now() - itemStarted
+        }
+      ]
+    }
+  } catch (error) {
+    const cancelled = error instanceof JobCancelledError
+    const message = cancelled ? '操作已取消。' : describeError(error)
+
+    emitProgress(
+      emit,
+      request.jobId,
+      action,
+      request.itemId,
+      itemName,
+      cancelled ? 'cancelled' : 'failed',
+      message,
+      1,
+      1
+    )
+
+    await appendRunLog(context.daidaiUserDataPath, {
+      kind: action,
+      title: `${action === 'uninstall' ? '卸载' : '升级'} ${itemName}`,
+      status: cancelled ? 'cancelled' : 'failed',
+      detail: message,
+      jobId: request.jobId
+    })
+
+    return {
+      jobId: request.jobId,
+      action,
+      startedAt,
+      finishedAt: new Date().toISOString(),
+      results: [
+        {
+          itemId: request.itemId,
+          itemName,
+          provider: request.provider,
+          status: cancelled ? 'cancelled' : 'failed',
+          message,
+          durationMs: Date.now() - itemStarted
+        }
+      ]
+    }
+  } finally {
+    controllers.delete(request.jobId)
+  }
+}
+
+export async function runBootstrap(
+  request: BootstrapRequest,
+  context: PackageManagerDetectionContext,
+  emit: ProgressEmitter
+): Promise<{ result: Awaited<ReturnType<typeof bootstrapProvider>>; finishedAt: string }> {
+  const controller = new AbortController()
+  controllers.set(request.jobId, controller)
+
+  try {
+    await refreshProcessPath()
+
+    const result = await bootstrapProvider(request.provider, (phase, message) => {
+      emit(bootstrapProgressEvent(request.jobId, request.provider, phase, message))
+    })
+
+    await appendRunLog(context.daidaiUserDataPath, {
+      kind: 'bootstrap',
+      title: `安装 ${request.provider === 'scoop' ? 'Scoop' : 'Chocolatey'} 底座`,
+      status: result.script.ok ? 'success' : result.script.cancelled ? 'cancelled' : 'failed',
+      detail: result.script.ok
+        ? `${request.provider} 安装完成`
+        : (result.script.error ?? `${request.provider} 安装失败`),
+      output: result.script.output,
+      jobId: request.jobId
+    })
+
+    return {
+      result,
+      finishedAt: new Date().toISOString()
+    }
+  } finally {
+    controllers.delete(request.jobId)
+  }
+}

@@ -7,6 +7,7 @@ export const IPC_CHANNELS = {
   packagesInstall: 'packages:install',
   packagesUninstall: 'packages:uninstall',
   packagesUpgrade: 'packages:upgrade',
+  packagesCancel: 'packages:cancel',
   packagesProgress: 'packages:progress',
   mirrorsList: 'mirrors:list',
   mirrorsApply: 'mirrors:apply',

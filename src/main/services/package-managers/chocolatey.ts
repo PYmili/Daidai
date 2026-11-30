@@ -4,9 +4,14 @@ import {
   type ProviderInstalledPackages,
   type ProviderStatus
 } from '@shared/package-managers'
+import { VERSION_PATTERN } from '@shared/software-settings'
 import { findExecutable, runCommand, toErrorMessage } from './command'
 
 const SAFE_PACKAGE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
+
+export interface ChocolateyCommandOptions {
+  readonly version?: string | null
+}
 
 export function assertSafeChocolateyRef(ref: PackageRef): void {
   if (!SAFE_PACKAGE_ID.test(ref.id)) {
@@ -14,9 +19,24 @@ export function assertSafeChocolateyRef(ref: PackageRef): void {
   }
 }
 
-export function buildChocolateyInstallArgs(ref: PackageRef): string[] {
+function versionArgs(version: string | null | undefined): string[] {
+  if (version === undefined || version === null || version === '') {
+    return []
+  }
+
+  if (!VERSION_PATTERN.test(version)) {
+    throw new Error(`非法的 Chocolatey 版本：${version}`)
+  }
+
+  return [`--version=${version}`]
+}
+
+export function buildChocolateyInstallArgs(
+  ref: PackageRef,
+  options: ChocolateyCommandOptions = {}
+): string[] {
   assertSafeChocolateyRef(ref)
-  return ['install', ref.id, '--yes', '--no-progress']
+  return ['install', ref.id, '--yes', '--no-progress', ...versionArgs(options.version)]
 }
 
 export function buildChocolateyUninstallArgs(ref: PackageRef): string[] {
@@ -24,9 +44,17 @@ export function buildChocolateyUninstallArgs(ref: PackageRef): string[] {
   return ['uninstall', ref.id, '--yes']
 }
 
-export function buildChocolateyUpgradeArgs(ref: PackageRef): string[] {
+export function buildChocolateyUpgradeArgs(
+  ref: PackageRef,
+  options: ChocolateyCommandOptions = {}
+): string[] {
   assertSafeChocolateyRef(ref)
-  return ['upgrade', ref.id, '--yes', '--no-progress']
+  return ['upgrade', ref.id, '--yes', '--no-progress', ...versionArgs(options.version)]
+}
+
+export function buildChocolateyInfoArgs(ref: PackageRef): string[] {
+  assertSafeChocolateyRef(ref)
+  return ['info', ref.id]
 }
 
 export function parseChocolateyVersion(raw: string): string | null {

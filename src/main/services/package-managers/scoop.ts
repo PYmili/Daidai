@@ -5,9 +5,15 @@ import {
   type ProviderInstalledPackages,
   type ProviderStatus
 } from '@shared/package-managers'
+import { VERSION_PATTERN } from '@shared/software-settings'
 import { findExecutable, runScoop, toErrorMessage } from './command'
 
 const SAFE_PACKAGE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
+
+export interface ScoopCommandOptions {
+  readonly version?: string | null
+  readonly global?: boolean
+}
 
 export function assertSafePackageRef(ref: PackageRef): void {
   const safeId = SAFE_PACKAGE_ID.test(ref.id)
@@ -18,19 +24,83 @@ export function assertSafePackageRef(ref: PackageRef): void {
   }
 }
 
-export function buildScoopInstallArgs(ref: PackageRef): string[] {
-  assertSafePackageRef(ref)
-  return ['install', formatPackageRef(ref)]
+function versionedRef(ref: PackageRef, version: string | null | undefined): string {
+  const base = formatPackageRef(ref)
+
+  if (version === undefined || version === null || version === '') {
+    return base
+  }
+
+  if (!VERSION_PATTERN.test(version)) {
+    throw new Error(`非法的 Scoop 版本：${version}`)
+  }
+
+  return `${base}@${version}`
 }
 
-export function buildScoopUninstallArgs(ref: PackageRef): string[] {
+export function buildScoopInstallArgs(
+  ref: PackageRef,
+  options: ScoopCommandOptions = {}
+): string[] {
   assertSafePackageRef(ref)
-  return ['uninstall', formatPackageRef(ref)]
+  const args = ['install', versionedRef(ref, options.version)]
+
+  if (options.global === true) {
+    args.push('--global')
+  }
+
+  return args
 }
 
-export function buildScoopUpdateArgs(ref: PackageRef): string[] {
+export function buildScoopUninstallArgs(
+  ref: PackageRef,
+  options: Pick<ScoopCommandOptions, 'global'> = {}
+): string[] {
   assertSafePackageRef(ref)
-  return ['update', formatPackageRef(ref)]
+  const args = ['uninstall', formatPackageRef(ref)]
+
+  if (options.global === true) {
+    args.push('--global')
+  }
+
+  return args
+}
+
+export function buildScoopUpdateArgs(
+  ref: PackageRef,
+  options: Pick<ScoopCommandOptions, 'global'> = {}
+): string[] {
+  assertSafePackageRef(ref)
+  const args = ['update', formatPackageRef(ref)]
+
+  if (options.global === true) {
+    args.push('--global')
+  }
+
+  return args
+}
+
+export function buildScoopInfoArgs(ref: PackageRef): string[] {
+  assertSafePackageRef(ref)
+  return ['info', formatPackageRef(ref)]
+}
+
+export function parseScoopBucketNames(raw: string): string[] {
+  const names: string[] = []
+
+  for (const rawLine of raw.replace(/^\uFEFF/, '').split(/\r?\n/)) {
+    const line = rawLine.trim()
+    if (line === '' || /^Name\s+/i.test(line)) {
+      continue
+    }
+
+    const name = line.split(/\s+/)[0]
+    if (name !== undefined && SAFE_PACKAGE_ID.test(name)) {
+      names.push(name)
+    }
+  }
+
+  return names
 }
 
 export function buildScoopBucketAddArgs(bucket: string): string[] {
