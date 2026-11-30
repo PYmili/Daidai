@@ -10,6 +10,7 @@ import { detectScoop, listInstalledScoop } from './scoop'
 export interface PackageManagerDetectionContext {
   readonly daidaiVersion: string
   readonly daidaiStorePath: string
+  readonly daidaiUserDataPath: string
 }
 
 export async function detectPackageManagers(

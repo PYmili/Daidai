@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
+import type { EnvironmentScan } from '@shared/environment-scan'
 import { PREFERENCE_STORAGE_KEY, usePackageManagersStore } from './package-managers'
 
 function clearWindowApi(): void {
@@ -7,6 +8,42 @@ function clearWindowApi(): void {
     value: undefined,
     configurable: true
   })
+}
+
+function scan(overrides: Partial<EnvironmentScan> = {}): EnvironmentScan {
+  return {
+    system: {
+      hostname: 'DEV-PC',
+      osName: 'Windows 11 Pro',
+      osVersion: '10.0.26300',
+      arch: 'x64',
+      platform: 'win32',
+      daidaiVersion: '0.1.0',
+      userDataPath: 'C:\\Users\\test\\AppData\\Roaming\\Daidai'
+    },
+    providers: [
+      {
+        id: 'scoop',
+        mode: 'external',
+        installed: true,
+        version: '0.5.3',
+        executablePath: 'C:\\Users\\test\\scoop\\shims\\scoop.cmd',
+        error: null,
+        checkedAt: '2026-11-30T00:00:00.000Z'
+      }
+    ],
+    installed: [
+      {
+        itemId: 'git',
+        provider: 'scoop',
+        version: '2.50.1',
+        source: 'package-manager'
+      }
+    ],
+    providerErrors: [],
+    checkedAt: '2026-11-30T00:00:00.000Z',
+    ...overrides
+  }
 }
 
 describe('usePackageManagersStore', () => {
@@ -30,9 +67,8 @@ describe('usePackageManagersStore', () => {
     expect(store.preference).toBe('chocolatey')
     expect(localStorage.getItem(PREFERENCE_STORAGE_KEY)).toBe('chocolatey')
 
-    store.setPreference('daidai')
-    expect(store.preference).toBe('daidai')
-    expect(localStorage.getItem(PREFERENCE_STORAGE_KEY)).toBe('daidai')
+    store.setPreference('scoop')
+    expect(localStorage.getItem(PREFERENCE_STORAGE_KEY)).toBe('scoop')
   })
 
   it('degrades to browser preview when window.api is unavailable', async () => {
@@ -41,31 +77,15 @@ describe('usePackageManagersStore', () => {
     await store.refresh()
 
     expect(store.detectionAvailable).toBe(false)
-    expect(store.statuses).toEqual([])
+    expect(store.providers).toEqual([])
     expect(store.loading).toBe(false)
   })
 
-  it('stores provider statuses returned by the IPC contract', async () => {
-    const detect = vi.fn().mockResolvedValue({
-      ok: true,
-      data: {
-        checkedAt: '2026-11-29T00:00:00.000Z',
-        providers: [
-          {
-            id: 'scoop',
-            mode: 'external',
-            installed: true,
-            version: '0.5.3',
-            executablePath: 'C:\\Users\\test\\scoop\\shims\\scoop.cmd',
-            error: null,
-            checkedAt: '2026-11-29T00:00:00.000Z'
-          }
-        ]
-      }
-    })
+  it('stores a real environment scan and indexes installed software', async () => {
+    const scanMock = vi.fn().mockResolvedValue({ ok: true, data: scan() })
 
     Object.defineProperty(window, 'api', {
-      value: { packageManagers: { detect, listInstalled: vi.fn() } },
+      value: { environment: { scan: scanMock } },
       configurable: true
     })
 
@@ -73,19 +93,22 @@ describe('usePackageManagersStore', () => {
     await store.refresh()
 
     expect(store.detectionAvailable).toBe(true)
+    expect(store.system?.hostname).toBe('DEV-PC')
     expect(store.statusById.scoop?.installed).toBe(true)
-    expect(store.statusById.scoop?.version).toBe('0.5.3')
-    expect(detect).toHaveBeenCalledOnce()
+    expect(store.isInstalled('git')).toBe(true)
+    expect(store.installedFor('git')[0]?.version).toBe('2.50.1')
+    expect(store.installedItemCount).toBe(1)
+    expect(scanMock).toHaveBeenCalledOnce()
   })
 
   it('surfaces IPC errors without leaving the store loading', async () => {
-    const detect = vi.fn().mockResolvedValue({
+    const scanMock = vi.fn().mockResolvedValue({
       ok: false,
-      error: { code: 'DETECTION_FAILED', message: '检测失败' }
+      error: { code: 'SCAN_FAILED', message: '检测失败' }
     })
 
     Object.defineProperty(window, 'api', {
-      value: { packageManagers: { detect, listInstalled: vi.fn() } },
+      value: { environment: { scan: scanMock } },
       configurable: true
     })
 

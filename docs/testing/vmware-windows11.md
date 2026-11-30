@@ -1,8 +1,8 @@
 # VMware Workstation Pro + Windows 11 测试手册
 
-适用场景：在另一台电脑上用 VMware Workstation Pro 创建 Windows 11 虚拟机，验证 Daidai 的界面、只读检测、未来的真实安装/UAC、PATH/注册表写入和回滚，同时不污染宿主机。
+适用场景：在另一台电脑上用 VMware Workstation Pro 创建 Windows 11 虚拟机，验证 Daidai 的界面、真实扫描、Scoop/Chocolatey 安装与 UAC、PATH/注册表写入、镜像源、配置方案和回滚，同时不污染宿主机。
 
-当前项目状态：**只有只读检测**。本手册中的“真实安装”用例要等安装引擎接入后再执行；现在先按只读用例验收。
+当前项目状态：已接入真实扫描、Scoop/Chocolatey 底座安装、UAC 提权、软件安装队列、镜像源、环境变量、配置方案与运行记录；Daidai 内置直装引擎仍未实现。真实安装/UAC 用例必须在 VM 中执行，宿主机只做构建与只读 E2E。
 
 ## 0. 原则
 
@@ -161,7 +161,7 @@ Get-Content .\SHA256SUMS.txt
 4. 每个 VM 同时保留不超过 3 个快照；快照链太深会变慢、占空间。
 5. 加密 VM 的快照建议用 GUI 管理；`vmrun` 对加密 VM 可能需要额外凭据，容易失败，不作为主流程。
 
-## 6. 当前只读验收清单
+## 6. 基础界面与只读检测验收
 
 在 VM 中用标准用户 `daidai` 运行 `C:\DaidaiTest\app\Daidai-<version>-portable.exe`。每个用例开始前还原到 `00-clean` 或 `01-pre-test`。
 
@@ -169,14 +169,14 @@ Get-Content .\SHA256SUMS.txt
 | ----- | --------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------- | ---- |
 | VM-01 | 启动            | 双击 `Daidai-<version>-portable.exe`                                 | 窗口打开，标题含 Daidai，显示“环境配置”，无崩溃                       | ☐    |
 | VM-02 | 设置页检测      | 左侧进入“设置”                                                       | 显示 Daidai/Scoop/Chocolatey；Daidai 状态“内置”；可点“刷新检测”       | ☐    |
-| VM-03 | 自动映射        | 回到“环境配置”                                                       | 初始选择 4 项；底座列显示 Scoop/Chocolatey；Daidai 不参与自动映射     | ☐    |
-| VM-04 | 强制 Scoop      | 设置页选“Scoop”，回环境页                                            | 初始选择中的 PostgreSQL 不可用；提示 1 项不可用；`开始配置` 禁用      | ☐    |
-| VM-05 | 强制 Chocolatey | 设置页选“Chocolatey”，回环境页                                       | 已选 4 项可用；已选行显示管理员锁/“需要管理员权限”；按钮可用          | ☐    |
-| VM-06 | 强制 Daidai     | 设置页选“Daidai”，回环境页                                           | 已选 4 项可用；PostgreSQL 显示机器级锁；pnpm/python/uv 无锁；按钮可用 | ☐    |
-| VM-07 | 偏好持久化      | 选 Daidai，关闭应用，再启动                                          | 设置页仍选中 Daidai；环境页仍按 Daidai 解析                           | ☐    |
+| VM-03 | 自动映射        | 回到“环境配置”，搜索 Docker Desktop 并勾选                            | 初始选择为空；底座列显示 Scoop/Chocolatey；Daidai 不参与自动映射      | ☐    |
+| VM-04 | 强制 Scoop      | 设置页选“Scoop”，回环境页搜索 Docker Desktop                          | Docker Desktop 显示“不可用”；`开始安装` 禁用并提示不可用             | ☐    |
+| VM-05 | 强制 Chocolatey | 设置页选“Chocolatey”，回环境页勾选 Docker Desktop                    | 行显示管理员锁/“需要管理员权限”；`开始安装` 可用                     | ☐    |
+| VM-06 | 强制 Daidai     | 设置页查看偏好选项                                                   | Daidai 为禁用项并标注“未接入”；选择后环境页提示切换                  | ☐    |
+| VM-07 | 偏好持久化      | 选 Chocolatey，关闭应用，再启动                                      | 设置页仍选中 Chocolatey；环境页仍按 Chocolatey 解析                   | ☐    |
 | VM-08 | 窗口布局        | 1360×860、1080×720、最大化分别检查                                   | 无横向滚动条；文字不重叠；按钮可点击                                  | ☐    |
 | VM-09 | 只读性          | 测试前后执行 `Get-Command scoop,choco -ErrorAction SilentlyContinue` | 状态不变；没有新增 Scoop/Chocolatey 安装目录；没有 UAC 弹窗           | ☐    |
-| VM-10 | 浏览器移动端    | 宿主机 `pnpm dev`，用 Chrome DevTools 设 390 宽                      | 无横向溢出；底部导航可用（这是浏览器预览，不是 Electron 窗口）        | ☐    |
+| VM-10 | 浏览器移动端    | 宿主机 `pnpm dev`，用 Chrome DevTools 设 390 宽（Chrome 可能钳制到约 500） | 无横向溢出；移动导航可用；390 精确布局以 E2E 截图为准（浏览器预览不是 Electron 窗口） | ☐    |
 
 补充检查：
 
@@ -184,22 +184,27 @@ Get-Content .\SHA256SUMS.txt
 - 应用异常关闭后重新打开，仍能进入环境页。
 - VM 中不要出现宿主机路径、Token 或用户目录内容。
 
-## 7. 未来安装引擎验收清单
+## 7. 真实安装与系统写入验收清单
 
-安装引擎接入后再执行；当前这些用例应保持“阻塞/未实现”。
+本组用例会真实安装/卸载/升级软件或写入用户配置；每个用例前创建快照，结束后还原。Daidai 直装用例仍为阻塞。
 
-| ID    | 场景          | 关键验证                                                                      |
-| ----- | ------------- | ----------------------------------------------------------------------------- |
-| VM-11 | Daidai 用户级 | 选择 Node/pnpm 等 `user` scope，无 UAC；安装目录、`installed.json`、PATH 正确 |
-| VM-12 | Daidai 机器级 | 选择 `.NET SDK` 等 `machine` scope，出现 UAC；取消后无写入；允许后安装成功    |
-| VM-13 | Scoop 用户级  | 应用内安装 Scoop；标准用户可完成；`scoop export` 与列表一致                   |
-| VM-14 | Chocolatey    | 应用内安装 Chocolatey；触发 UAC；取消/失败路径可恢复                          |
-| VM-15 | 哈希/签名失败 | 篡改哈希或使用错误清单；安装中止；不执行安装器；有明确错误                    |
-| VM-16 | 网络失败      | Host-only 或无网络；下载超时；可重试；无半安装状态                            |
-| VM-17 | 部分失败/回滚 | 多软件队列中一个失败；已完成项和失败项状态清晰；可回滚或继续                  |
-| VM-18 | 幂等性        | 重复执行同一配置；不重复安装；版本/状态一致                                   |
-| VM-19 | 卸载          | 用户级/机器级卸载；PATH、快捷方式、服务、`installed.json` 清理正确            |
-| VM-20 | UAC 取消      | Chocolatey/Daidai machine scope 取消 UAC；应用不崩溃；不误报成功              |
+| ID    | 场景             | 关键验证                                                                                       |
+| ----- | ---------------- | ---------------------------------------------------------------------------------------------- |
+| VM-11 | Daidai 用户级    | 阻塞：Daidai 直装引擎未实现，目录中无 Daidai 清单                                                |
+| VM-12 | Daidai 机器级    | 阻塞：同上                                                                                       |
+| VM-13 | Scoop 用户级     | 应用内安装 Scoop；标准用户可完成；`scoop export` 与软件列表一致                                  |
+| VM-14 | Chocolatey       | 应用内安装 Chocolatey；触发 UAC；取消/失败路径可恢复                                             |
+| VM-15 | Scoop 包校验     | 选择一个不存在/拼错的候选包；安装前校验失败，不执行安装；运行记录有明确错误                      |
+| VM-16 | 网络失败         | Host-only 或无网络；Scoop/Chocolatey 下载超时；可重试；无半安装状态                              |
+| VM-17 | 部分失败         | 队列中一个包失败，后续继续；已完成/失败/取消状态清晰；日志可查                                   |
+| VM-18 | 幂等性           | 重复安装已安装软件；命令结果与 UI 状态一致，不崩溃                                               |
+| VM-19 | 卸载             | 用户级/机器级卸载；PATH、快捷方式、服务清理正确；列表刷新                                        |
+| VM-20 | UAC 取消         | Chocolatey 或 Scoop 全局安装取消 UAC；应用不崩溃；不误报成功；后续机器级项标取消                 |
+| VM-21 | 版本与安装范围   | 逐项设置固定版本；Scoop 用户级/全局切换；路径预览与实际一致                                      |
+| VM-22 | 镜像源           | Node/pip/Cargo/Go 应用与恢复；备份文件生成；Cargo 自定义 source 被拒绝覆盖                       |
+| VM-23 | 环境变量         | 新增/编辑/删除用户变量；PATH 追加/移除；非法名称/路径被拦截；日志不含变量值                      |
+| VM-24 | 配置方案         | 保存、应用、导出、导入、删除；损坏 JSON 被拒绝；应用方案不写系统                                 |
+| VM-25 | 运行记录         | 安装/底座/镜像/环境变量/配置操作均有记录；筛选、展开输出、清空正常                               |
 
 每个用例都从干净快照开始；失败时保留 `test-results` 类日志、截图和 `Get-FileHash` 结果。
 
@@ -223,7 +228,7 @@ Daidai 版本/提交：
 备注：
 ````
 
-截图命名示例：`docs/reports/assets/2026-11-30/vm/VM-04-forced-scoop.png`。只提交必要的验收截图，不提交安装包、用户数据或凭据。
+截图命名示例：`docs/reports/assets/2026-11-30-real-features/vm/VM-04-forced-scoop.png`。只提交必要的验收截图，不提交安装包、用户数据或凭据。
 
 ## 9. 故障排查
 

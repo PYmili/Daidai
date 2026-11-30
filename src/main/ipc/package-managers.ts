@@ -1,4 +1,4 @@
-import { app, ipcMain } from 'electron'
+import { ipcMain } from 'electron'
 import { IPC_CHANNELS } from '@shared/ipc'
 import {
   isPackageProviderId,
@@ -6,20 +6,9 @@ import {
   type ProviderInstalledPackages
 } from '@shared/package-managers'
 import type { Result } from '@shared/result'
-import {
-  detectPackageManagers,
-  listInstalledPackages,
-  type PackageManagerDetectionContext
-} from '../services/package-managers'
+import { detectPackageManagers, listInstalledPackages } from '../services/package-managers'
 import { toErrorMessage } from '../services/package-managers/command'
-import { getDaidaiStorePath } from '../services/package-managers/daidai'
-
-function detectionContext(): PackageManagerDetectionContext {
-  return {
-    daidaiVersion: app.getVersion(),
-    daidaiStorePath: getDaidaiStorePath(app.getPath('userData'))
-  }
-}
+import { detectionContext } from './context'
 
 export function registerPackageManagerIpcHandlers(): void {
   ipcMain.handle(

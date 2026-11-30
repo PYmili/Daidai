@@ -3,9 +3,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildScoopBucketAddArgs,
+  buildScoopInfoArgs,
   buildScoopInstallArgs,
   buildScoopUninstallArgs,
   buildScoopUpdateArgs,
+  parseScoopBucketNames,
   parseScoopExport,
   parseScoopVersion
 } from './scoop'
@@ -40,12 +42,46 @@ describe('scoop provider', () => {
     expect(buildScoopInstallArgs(vscode)).toEqual(['install', 'extras/vscode'])
     expect(buildScoopUninstallArgs(vscode)).toEqual(['uninstall', 'extras/vscode'])
     expect(buildScoopUpdateArgs(vscode)).toEqual(['update', 'extras/vscode'])
+    expect(buildScoopInfoArgs(vscode)).toEqual(['info', 'extras/vscode'])
     expect(buildScoopBucketAddArgs('extras')).toEqual(['bucket', 'add', 'extras'])
   })
 
-  it('rejects unsafe package identifiers and buckets', () => {
+  it('adds version pins and global scope', () => {
+    expect(buildScoopInstallArgs({ id: 'git' }, { version: '2.50.1' })).toEqual([
+      'install',
+      'git@2.50.1'
+    ])
+    expect(buildScoopInstallArgs({ id: 'git' }, { version: '2.50.1', global: true })).toEqual([
+      'install',
+      'git@2.50.1',
+      '--global'
+    ])
+    expect(buildScoopUninstallArgs({ id: 'git' }, { global: true })).toEqual([
+      'uninstall',
+      'git',
+      '--global'
+    ])
+    expect(buildScoopUpdateArgs({ id: 'git' }, { global: true })).toEqual([
+      'update',
+      'git',
+      '--global'
+    ])
+  })
+
+  it('parses bucket names and skips the header', () => {
+    const raw = [
+      'Name   Source                                    Updated             Manifests',
+      'main   https://github.com/ScoopInstaller/Main    2026-11-30 10:00:00       1300',
+      'extras https://github.com/ScoopInstaller/Extras  2026-11-30 10:00:00       2100'
+    ].join('\r\n')
+
+    expect(parseScoopBucketNames(raw)).toEqual(['main', 'extras'])
+  })
+
+  it('rejects unsafe package identifiers, buckets, and versions', () => {
     expect(() => buildScoopInstallArgs({ id: 'git & whoami' })).toThrow()
     expect(() => buildScoopInstallArgs({ id: 'vscode', bucket: 'extra s' })).toThrow()
     expect(() => buildScoopBucketAddArgs('extras;rm')).toThrow()
+    expect(() => buildScoopInstallArgs({ id: 'git' }, { version: '1;calc' })).toThrow()
   })
 })

@@ -1,15 +1,10 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { formatSizeParts } from '@/lib/format'
-
-const props = defineProps<{
+defineProps<{
   installedCount: number
   totalCount: number
   selectedCount: number
-  downloadMb: number
+  elevationCount: number
 }>()
-
-const download = computed(() => formatSizeParts(props.downloadMb))
 </script>
 
 <template>
@@ -35,9 +30,12 @@ const download = computed(() => formatSizeParts(props.downloadMb))
       </dd>
     </div>
     <div class="bg-ground px-4 py-3">
-      <dt class="text-[12px] text-muted">预计下载</dt>
-      <dd class="mt-1 font-mono text-[20px] leading-none text-ink tabular-nums">
-        {{ download.value }}<span class="ml-1 text-[12px] text-muted">{{ download.unit }}</span>
+      <dt class="text-[12px] text-muted">需管理员</dt>
+      <dd class="mt-1 flex items-baseline gap-1.5">
+        <span class="font-mono text-[20px] leading-none text-ink tabular-nums">
+          {{ elevationCount }}
+        </span>
+        <span v-if="elevationCount > 0" class="text-[12px] text-warning">UAC</span>
       </dd>
     </div>
   </dl>

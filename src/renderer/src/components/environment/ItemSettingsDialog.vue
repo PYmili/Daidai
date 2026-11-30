@@ -1,0 +1,413 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { Lock } from 'lucide-vue-next'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
+import { StatusMark } from '@/components/ui/status-mark'
+import type { SoftwareItem } from '@shared/catalog'
+import type { InstallScope, PackageProviderId } from '@shared/package-managers'
+import {
+  installPathPreview,
+  resolveSoftware,
+  validateVersion,
+  type SoftwareProviderChoice
+} from '@shared/software-settings'
+import { useEnvironmentStore } from '@/stores/environment'
+import { useJobsStore } from '@/stores/jobs'
+import { usePackageManagersStore } from '@/stores/package-managers'
+
+const props = defineProps<{
+  open: boolean
+  item: SoftwareItem | null
+}>()
+
+const emit = defineEmits<{ 'update:open': [value: boolean] }>()
+
+const environmentStore = useEnvironmentStore()
+const managerStore = usePackageManagersStore()
+const jobsStore = useJobsStore()
+
+const provider = ref<SoftwareProviderChoice>('auto')
+const version = ref('')
+const scope = ref<InstallScope>('user')
+const actionMessage = ref<string | null>(null)
+const actionError = ref<string | null>(null)
+const actionBusy = ref(false)
+const confirmUninstall = ref(false)
+
+const PROVIDER_LABELS: Record<PackageProviderId, string> = {
+  scoop: 'Scoop',
+  chocolatey: 'Chocolatey',
+  daidai: 'Daidai'
+}
+
+const open = computed({
+  get: () => props.open,
+  set: (value: boolean) => emit('update:open', value)
+})
+
+const item = computed(() => props.item)
+
+const draftSettings = computed(() => ({
+  provider: provider.value,
+  version: version.value,
+  scope: scope.value
+}))
+
+const resolution = computed(() => {
+  if (item.value === null) {
+    return null
+  }
+
+  return resolveSoftware(item.value, draftSettings.value, managerStore.preference)
+})
+
+const versionValidation = computed(() => validateVersion(version.value))
+
+const resolvedProvider = computed(() => (resolution.value?.ok ? resolution.value.provider : null))
+
+const providerLabel = computed(() =>
+  resolvedProvider.value === null ? '不可用' : PROVIDER_LABELS[resolvedProvider.value]
+)
+
+const requiresElevation = computed(
+  () => resolution.value?.ok === true && resolution.value.requiresElevation
+)
+
+const pathPreview = computed(() => {
+  if (item.value === null || resolvedProvider.value === null) {
+    return '—'
+  }
+
+  return installPathPreview(item.value, draftSettings.value, resolvedProvider.value)
+})
+
+const installed = computed(() =>
+  item.value === null ? [] : managerStore.installedFor(item.value.id)
+)
+
+const installedPrimary = computed(
+  () => installed.value.find((entry) => entry.provider !== null) ?? installed.value[0] ?? null
+)
+
+const installedVersion = computed(
+  () => installed.value.find((entry) => entry.version !== null)?.version ?? null
+)
+
+const installedProvider = computed(() =>
+  installedPrimary.value?.provider === null || installedPrimary.value === null
+    ? null
+    : PROVIDER_LABELS[installedPrimary.value.provider]
+)
+
+const scoopRef = computed(() => item.value?.packages.scoop)
+const chocolateyRef = computed(() => item.value?.packages.chocolatey)
+
+const scopeLocked = computed(
+  () => resolvedProvider.value === 'chocolatey' || resolvedProvider.value === 'daidai'
+)
+
+const resolutionError = computed(() =>
+  resolution.value !== null && !resolution.value.ok ? resolution.value.message : null
+)
+
+const canSave = computed(
+  () => item.value !== null && versionValidation.value.ok && resolution.value?.ok === true
+)
+
+function load(): void {
+  if (item.value === null) {
+    return
+  }
+
+  const settings = environmentStore.getSettings(item.value.id)
+  provider.value = settings.provider
+  version.value = settings.version
+  scope.value = settings.scope
+  actionMessage.value = null
+  actionError.value = null
+  confirmUninstall.value = false
+}
+
+watch(
+  () => [props.open, item.value?.id],
+  () => {
+    if (props.open) {
+      load()
+    }
+  }
+)
+
+function save(): void {
+  if (item.value === null || !canSave.value) {
+    return
+  }
+
+  environmentStore.setSettings(item.value.id, {
+    provider: provider.value,
+    version: version.value.trim(),
+    scope: scopeLocked.value ? 'global' : scope.value
+  })
+  open.value = false
+}
+
+function reset(): void {
+  if (item.value === null) {
+    return
+  }
+
+  environmentStore.resetSettings(item.value.id)
+  load()
+  actionMessage.value = '已恢复默认设置'
+}
+
+async function upgrade(): Promise<void> {
+  if (
+    item.value === null ||
+    installedPrimary.value?.provider === null ||
+    installedPrimary.value === null
+  ) {
+    return
+  }
+
+  const providerId = installedPrimary.value.provider
+  if (providerId === 'daidai') {
+    actionError.value = 'Daidai 直装引擎尚未接入，无法在应用内升级。'
+    return
+  }
+
+  actionBusy.value = true
+  actionError.value = null
+  actionMessage.value = null
+  await jobsStore.upgrade(item.value.id, providerId)
+  actionBusy.value = false
+
+  if (jobsStore.result?.results[0]?.status === 'done') {
+    actionMessage.value = jobsStore.result.results[0].message
+  } else {
+    actionError.value = jobsStore.error ?? jobsStore.result?.results[0]?.message ?? '升级失败。'
+  }
+}
+
+async function uninstall(): Promise<void> {
+  if (
+    item.value === null ||
+    installedPrimary.value?.provider === null ||
+    installedPrimary.value === null
+  ) {
+    return
+  }
+
+  if (!confirmUninstall.value) {
+    confirmUninstall.value = true
+    return
+  }
+
+  const providerId = installedPrimary.value.provider
+  if (providerId === 'daidai') {
+    actionError.value = 'Daidai 直装引擎尚未接入，无法在应用内卸载。'
+    return
+  }
+
+  actionBusy.value = true
+  actionError.value = null
+  actionMessage.value = null
+  await jobsStore.uninstall(item.value.id, providerId)
+  actionBusy.value = false
+  confirmUninstall.value = false
+
+  if (jobsStore.result?.results[0]?.status === 'done') {
+    actionMessage.value = jobsStore.result.results[0].message
+  } else {
+    actionError.value = jobsStore.error ?? jobsStore.result?.results[0]?.message ?? '卸载失败。'
+  }
+}
+</script>
+
+<template>
+  <Dialog v-model:open="open">
+    <DialogContent class="max-h-[85vh] max-w-[580px] overflow-y-auto">
+      <DialogHeader>
+        <DialogTitle>{{ item?.name ?? '软件设置' }}</DialogTitle>
+        <DialogDescription>
+          为单个软件选择底座、版本与安装范围。留空版本时安装最新版。
+        </DialogDescription>
+      </DialogHeader>
+
+      <div v-if="item" class="mt-4 space-y-5">
+        <div v-if="installed.length > 0" class="border-y border-rule py-3">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <StatusMark label="已安装" tone="positive" />
+            <span class="font-mono text-[12px] text-muted">
+              {{ installedVersion ?? '版本未知' }}
+            </span>
+            <span v-if="installedProvider" class="text-[12px] text-muted">
+              · {{ installedProvider }}
+            </span>
+            <span v-else class="text-[12px] text-muted">· 未托管（PATH 探测）</span>
+          </div>
+
+          <div v-if="installedPrimary?.provider" class="mt-2 flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" :disabled="actionBusy" @click="upgrade">
+              升级
+            </Button>
+            <Button
+              v-if="!confirmUninstall"
+              variant="ghost"
+              size="sm"
+              class="text-negative hover:text-negative"
+              :disabled="actionBusy"
+              @click="uninstall"
+            >
+              卸载
+            </Button>
+            <template v-else>
+              <span class="text-[12px] text-warning">确认卸载 {{ item.name }}？</span>
+              <Button variant="destructive" size="sm" :disabled="actionBusy" @click="uninstall">
+                确认卸载
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                :disabled="actionBusy"
+                @click="confirmUninstall = false"
+              >
+                取消
+              </Button>
+            </template>
+          </div>
+          <p
+            v-if="installedPrimary?.provider === null"
+            class="mt-2 text-[12px] leading-relaxed text-muted"
+          >
+            该软件是通过可执行文件探测到的，未由 Scoop/Chocolatey 管理，无法在应用内卸载或升级。
+          </p>
+          <p
+            v-if="actionBusy"
+            class="mt-2 text-[12px] leading-relaxed text-muted"
+            aria-live="polite"
+          >
+            {{ jobsStore.latestEvent?.message ?? '正在执行…' }}
+          </p>
+          <p v-if="actionMessage" class="mt-2 text-[12px] text-positive" aria-live="polite">
+            {{ actionMessage }}
+          </p>
+          <p v-if="actionError" class="mt-2 text-[12px] text-negative" role="alert">
+            {{ actionError }}
+          </p>
+        </div>
+
+        <div>
+          <label class="text-[13px] font-medium text-ink" for="item-provider">安装底座</label>
+          <Select
+            id="item-provider"
+            v-model="provider"
+            name="software-provider"
+            class="mt-1.5"
+            aria-label="安装底座"
+          >
+            <option value="auto">自动（按软件类别）</option>
+            <option value="scoop" :disabled="scoopRef === undefined">Scoop</option>
+            <option value="chocolatey" :disabled="chocolateyRef === undefined">Chocolatey</option>
+          </Select>
+          <p class="mt-1.5 text-[12px] leading-relaxed text-muted">
+            自动模式按类别在 Scoop/Chocolatey 间选择；Daidai 直装引擎尚未接入，不可选。
+          </p>
+          <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[12px] text-muted">
+            <span v-if="scoopRef"
+              >Scoop: {{ scoopRef.bucket ? `${scoopRef.bucket}/` : '' }}{{ scoopRef.id }}</span
+            >
+            <span v-if="chocolateyRef">Chocolatey: {{ chocolateyRef.id }}</span>
+          </div>
+          <p
+            v-if="resolutionError"
+            class="mt-2 text-[12px] leading-relaxed text-negative"
+            role="alert"
+          >
+            {{ resolutionError }}
+          </p>
+        </div>
+
+        <div>
+          <label class="text-[13px] font-medium text-ink" for="item-version">版本</label>
+          <Input
+            id="item-version"
+            v-model="version"
+            name="software-version"
+            class="mt-1.5 font-mono"
+            type="text"
+            placeholder="留空安装最新版"
+            autocomplete="off"
+            spellcheck="false"
+            :aria-invalid="!versionValidation.ok"
+            aria-describedby="item-version-help"
+          />
+          <p id="item-version-help" class="mt-1.5 text-[12px] leading-relaxed text-muted">
+            Scoop 使用 pkg@version，Chocolatey 使用
+            --version；只允许字母、数字、点、下划线、加号或连字符。
+          </p>
+          <p v-if="!versionValidation.ok" class="mt-1 text-[12px] text-negative" role="alert">
+            {{ versionValidation.message }}
+          </p>
+        </div>
+
+        <div>
+          <label class="text-[13px] font-medium text-ink" for="item-scope">安装范围</label>
+          <Select
+            id="item-scope"
+            v-model="scope"
+            name="software-scope"
+            class="mt-1.5"
+            :disabled="scopeLocked"
+            aria-label="安装范围"
+          >
+            <option value="user">当前用户（用户级）</option>
+            <option value="global">所有用户（全局，需要管理员）</option>
+          </Select>
+          <p class="mt-1.5 text-[12px] leading-relaxed text-muted">
+            {{
+              scopeLocked
+                ? 'Chocolatey 固定为机器级安装，需要 UAC。'
+                : 'Scoop 全局安装会写入 ProgramData，需要 UAC。'
+            }}
+          </p>
+        </div>
+
+        <div class="border-y border-rule py-3">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <p class="text-[12px] text-muted">解析后的安装信息</p>
+              <p class="mt-1 font-mono text-[12px] break-all text-ink">{{ pathPreview }}</p>
+            </div>
+            <Lock
+              v-if="requiresElevation"
+              class="mt-0.5 size-4 shrink-0 text-warning"
+              aria-hidden="true"
+            />
+          </div>
+          <p class="mt-2 text-[12px] leading-relaxed text-muted">
+            底座：{{ providerLabel }}<span v-if="requiresElevation"> · 需要管理员/UAC</span>
+          </p>
+          <p class="mt-1 text-[11px] leading-relaxed text-muted">
+            路径为默认预览；自定义 SCOOP / SCOOP_GLOBAL 时以实际配置为准。
+          </p>
+        </div>
+      </div>
+
+      <DialogFooter>
+        <Button variant="ghost" :disabled="!item" @click="reset">重置设置</Button>
+        <Button variant="outline" @click="open = false">取消</Button>
+        <Button :disabled="!canSave" @click="save">保存</Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
+</template>

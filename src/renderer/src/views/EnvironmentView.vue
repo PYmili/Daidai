@@ -1,64 +1,142 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { RouterLink } from 'vue-router'
+import { RotateCw } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
+import PageHeader from '@/components/layout/PageHeader.vue'
 import ReadinessStrip from '@/components/environment/ReadinessStrip.vue'
 import EnvironmentToolbar from '@/components/environment/EnvironmentToolbar.vue'
 import SoftwareList from '@/components/environment/SoftwareList.vue'
 import InstallManifest from '@/components/environment/InstallManifest.vue'
-import ConfigPreviewDialog from '@/components/environment/ConfigPreviewDialog.vue'
-import { resolvePackageProvider } from '@shared/package-resolution'
+import InstallPlanDialog from '@/components/environment/InstallPlanDialog.vue'
+import ItemSettingsDialog from '@/components/environment/ItemSettingsDialog.vue'
+import type { SoftwareItem } from '@shared/catalog'
+import { SOFTWARE_CATALOG } from '@shared/catalog'
 import { useEnvironmentStore } from '@/stores/environment'
+import { useJobsStore } from '@/stores/jobs'
 import { usePackageManagersStore } from '@/stores/package-managers'
 
 const store = useEnvironmentStore()
 const managerStore = usePackageManagersStore()
-const previewOpen = ref(false)
+const jobsStore = useJobsStore()
 
-const summary = computed(
-  () =>
-    `示例本机 · Windows 11 · ${store.filterCounts.all} 项可配置，${store.installedCount} 项已安装`
-)
+const installOpen = ref(false)
+const settingsOpen = ref(false)
+const settingsItem = ref<SoftwareItem | null>(null)
 
-const unavailableSelectedCount = computed(
-  () =>
-    store.selectedItems.filter((item) => !resolvePackageProvider(item, managerStore.preference).ok)
-      .length
-)
+const summary = computed(() => {
+  if (!managerStore.detectionAvailable && !managerStore.loading) {
+    return '浏览器预览无法读取本机软件状态；请在 Daidai 桌面窗口中查看。'
+  }
 
-const canStart = computed(() => store.selectedCount > 0 && unavailableSelectedCount.value === 0)
+  const system = managerStore.system
+  if (system === null) {
+    return managerStore.loading ? '正在读取本机环境…' : '尚未完成本机环境检测。'
+  }
+
+  return `${system.hostname} · ${system.osName} · ${system.arch} · ${SOFTWARE_CATALOG.length} 项可配置，${store.installedCount} 项已安装`
+})
+
+const canStart = computed(() => store.canInstall && !managerStore.loading && !jobsStore.running)
+
+function refresh(): void {
+  void managerStore.refresh()
+}
+
+function openSettings(item: SoftwareItem): void {
+  settingsItem.value = item
+  settingsOpen.value = true
+}
+
+function openInstall(): void {
+  if (!canStart.value) {
+    return
+  }
+
+  if (!jobsStore.running) {
+    jobsStore.reset()
+  }
+  installOpen.value = true
+}
+
+onMounted(() => {
+  void managerStore.refresh()
+})
 </script>
 
 <template>
   <div class="mx-auto w-full max-w-[1440px] px-4 py-5 sm:px-6 lg:px-8 lg:py-8">
-    <header class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-      <div class="min-w-0">
-        <h1 class="text-[22px] font-semibold tracking-[-0.02em] text-ink lg:text-[26px]">
-          环境配置
-        </h1>
-        <p class="mt-1.5 text-[13px] text-muted">{{ summary }}</p>
-      </div>
-      <div class="flex flex-col gap-2 sm:items-end">
-        <Button class="w-full sm:w-auto" :disabled="!canStart" @click="previewOpen = true">
-          开始配置（{{ store.selectedCount }}）
+    <PageHeader title="环境配置" :description="summary">
+      <template #actions>
+        <Button variant="outline" :disabled="managerStore.loading" @click="refresh">
+          <RotateCw class="size-3.5" aria-hidden="true" />
+          刷新检测
         </Button>
-        <p
-          v-if="unavailableSelectedCount > 0"
-          class="text-[12px] leading-relaxed text-warning sm:text-right"
+        <Button
+          v-if="jobsStore.running && jobsStore.action === 'install'"
+          variant="outline"
+          @click="installOpen = true"
         >
-          当前底座下有 {{ unavailableSelectedCount }} 个已选软件不可用，请切换底座或取消选择。
-        </p>
-      </div>
-    </header>
+          查看安装进度
+        </Button>
+        <Button v-else :disabled="!canStart" @click="openInstall">
+          开始安装（{{ store.selectedCount }}）
+        </Button>
+      </template>
+    </PageHeader>
+
+    <p
+      v-if="managerStore.preference === 'daidai'"
+      class="mt-3 text-[12px] leading-relaxed text-warning"
+    >
+      当前偏好是 Daidai，但直装引擎尚未接入，因此所有软件都不可用。
+      <RouterLink
+        to="/settings"
+        class="text-accent-ink underline underline-offset-4 hover:text-ink"
+      >
+        去设置页切换
+      </RouterLink>
+    </p>
+
+    <p
+      v-if="store.unavailableSelectedCount > 0"
+      class="mt-3 text-[12px] leading-relaxed text-warning"
+    >
+      当前底座下有 {{ store.unavailableSelectedCount }} 个已选软件不可用，请切换底座或取消选择。
+    </p>
+
+    <p
+      v-if="store.installPlanErrors.length > 0"
+      class="mt-3 text-[12px] leading-relaxed text-negative"
+      role="alert"
+    >
+      安装计划存在 {{ store.installPlanErrors.length }} 个问题，请打开逐项设置修正。
+    </p>
+
+    <p v-if="managerStore.error" class="mt-3 text-[12px] text-negative" role="alert">
+      {{ managerStore.error }}
+    </p>
+
+    <p
+      v-else-if="managerStore.providerErrors.length > 0"
+      class="mt-3 text-[12px] leading-relaxed text-warning"
+    >
+      部分底座检测失败：
+      <span class="font-mono">{{
+        managerStore.providerErrors.map((entry) => entry.provider).join(' / ')
+      }}</span>
+      ；可到设置页查看详情。
+    </p>
 
     <ReadinessStrip
       class="mt-6"
       :installed-count="store.installedCount"
-      :total-count="store.filterCounts.all"
+      :total-count="SOFTWARE_CATALOG.length"
       :selected-count="store.selectedCount"
-      :download-mb="store.totalDownloadMb"
+      :elevation-count="store.elevationCount"
     />
 
-    <div class="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_344px]">
+    <div class="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_344px]">
       <section class="min-w-0" aria-labelledby="software-heading">
         <h2 id="software-heading" class="sr-only">软件列表</h2>
         <EnvironmentToolbar
@@ -68,12 +146,13 @@ const canStart = computed(() => store.selectedCount > 0 && unavailableSelectedCo
           @update:query="store.query = $event"
           @update:status-filter="store.setStatusFilter($event)"
         />
-        <SoftwareList class="mt-4" />
+        <SoftwareList class="mt-4" @settings="openSettings" />
       </section>
 
       <InstallManifest />
     </div>
 
-    <ConfigPreviewDialog v-model:open="previewOpen" />
+    <InstallPlanDialog v-model:open="installOpen" />
+    <ItemSettingsDialog v-model:open="settingsOpen" :item="settingsItem" />
   </div>
 </template>
