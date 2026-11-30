@@ -1,4 +1,27 @@
 export const IPC_CHANNELS = {
+  systemGetInfo: 'system:get-info',
+  environmentScan: 'environment:scan',
   packageManagersDetect: 'package-managers:detect',
-  packageManagersListInstalled: 'package-managers:list-installed'
+  packageManagersListInstalled: 'package-managers:list-installed',
+  packagesBootstrap: 'packages:bootstrap',
+  packagesInstall: 'packages:install',
+  packagesUninstall: 'packages:uninstall',
+  packagesUpgrade: 'packages:upgrade',
+  packagesProgress: 'packages:progress',
+  mirrorsList: 'mirrors:list',
+  mirrorsApply: 'mirrors:apply',
+  mirrorsReset: 'mirrors:reset',
+  envList: 'env:list',
+  envSet: 'env:set',
+  envDelete: 'env:delete',
+  envAddPath: 'env:add-path',
+  envRemovePath: 'env:remove-path',
+  presetsList: 'presets:list',
+  presetsCreate: 'presets:create',
+  presetsDelete: 'presets:delete',
+  presetsExport: 'presets:export',
+  presetsImport: 'presets:import',
+  logsList: 'logs:list',
+  logsClear: 'logs:clear',
+  dialogSelectDirectory: 'dialog:select-directory'
 } as const

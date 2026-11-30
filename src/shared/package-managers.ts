@@ -8,6 +8,9 @@ export type AutoProviderId = (typeof AUTO_PROVIDER_IDS)[number]
 
 export type PackageManagerPreference = 'auto' | PackageProviderId
 
+/** 用户级/全局安装范围。Chocolatey 固定为 global（机器级）。 */
+export type InstallScope = 'user' | 'global'
+
 export interface PackageRef {
   readonly id: string
   readonly bucket?: string
