@@ -18,7 +18,7 @@
 - 主进程新增纯匹配层：按目录白名单的别名、可执行文件名、发行商守卫、排除项匹配；32/64 位与多来源结果去重。
 - 目录为 GUI-only/易混淆条目补充检测规则：可执行文件名、卸载显示名别名、发行商、排除项、已知安装路径。
 - 扫描合并顺序：包管理器 > 系统登记/快捷方式/安装目录 > PATH；已被前序来源命中的条目不重复探测。
-- 环境页状态文案显示来源（如“已安装 · 系统安装”“已安装 · 开始菜单”“已安装 · App Paths”“已安装 · 安装目录”“已安装 · PATH”），逐项设置弹窗展示“检测依据”列表与版本。
+- 环境页状态文案显示主来源（如“已安装 · 系统安装”“已安装 · 开始菜单”“已安装 · App Paths”“已安装 · 安装目录”“已安装 · PATH”），列头改为“状态 / 来源”；逐项设置弹窗提供可折叠的“检测依据”列表（来源、名称、版本、路径），并显示互斥的“未托管 / 包管理”计数。
 - 系统检测失败时在环境页显示警告；说明当前仍使用包管理器/PATH 结果。
 - E2E 检测夹具：`DAIDAI_E2E_DETECTION_FILE` 指向临时 JSON，默认空清单，保证 CI 不读取真实注册表/开始菜单。
 - 单元测试覆盖匹配正例/负例、去重、优先级、E2E 文件后端；Playwright 覆盖 GUI 软件被识别、证据展示、复选框禁用。
@@ -47,13 +47,21 @@ export type InstalledSource =
   | 'known-path'
   | 'executable'
 
+export interface DetectionEvidence {
+  readonly source: InstalledSource
+  readonly provider: PackageProviderId | null
+  readonly name: string | null
+  readonly version: string | null
+  readonly path: string | null
+  readonly detail: string | null
+}
+
 export interface InstalledSoftware {
   readonly itemId: string
   readonly provider: PackageProviderId | null
   readonly version: string | null
   readonly source: InstalledSource
-  /** 检测证据：包名、DisplayName、App Paths 项、快捷方式目标或可执行文件路径。 */
-  readonly evidence: string | null
+  readonly evidence: readonly DetectionEvidence[]
 }
 
 export interface EnvironmentScan {
@@ -62,15 +70,17 @@ export interface EnvironmentScan {
 }
 ```
 
-- `SoftwareItem` 增加可选 `detection?: DetectionRule`：
+- 新增 `src/shared/detection.ts` 规则表，不把检测元数据塞进 `SoftwareItem`：
   - `executables`: 可执行文件名（含 `.exe`），用于 App Paths/开始菜单目标/已知路径关联。
   - `uninstallNames`: 规范化后的卸载显示名别名；缺省用 `item.name`。
   - `uninstallExcludes`: 必须排除的显示名别名（如 `insider`、`shell`、`compass`）。
   - `publishers`: 短名/通用名必须匹配的发行商；空数组表示不强制。
   - `shortcutNames`: 开始菜单快捷方式名别名；缺省用 `item.name`。
   - `knownPaths`: 环境变量展开后的精确文件路径。
-- 规范化：小写、Unicode 字母/数字保留、其余替换为空格、压缩空白。匹配使用“完整 token 序列”（等于或前后有边界），禁止任意子串；排除项优先。
-- 优先级：`package-manager` > `uninstall-registry` > `app-paths` > `start-menu` > `known-path` > `executable`。同一 item 只保留前序来源的主状态，但可在弹窗展示多条证据；主进程每条上限 6 条，防止异常机器返回过大 payload。
+  - 未列出的条目使用 `item.name` + `item.probe` 的保守回退；Node LTS/Current 显式不匹配注册表，避免同源双点亮。
+- 规范化：NFKD、去重音、小写、Unicode 字母/数字保留、其余替换为空格、压缩空白。匹配使用“完整 token 序列”（等于或前后有边界），禁止任意子串；排除项优先；短名要求发行商。
+- 证据必须可验证：App Paths 目标文件存在；开始菜单目标文件存在且不是卸载/更新器；卸载注册表条目至少 `InstallLocation` 或 `DisplayIcon` 指向存在的本地路径；已知路径存在。否则不把该条证据计为已安装。
+- 优先级：`package-manager` > `uninstall-registry` > `app-paths` > `executable` > `start-menu` > `known-path`。同一 item 可有多条证据，弹窗展示；主进程每条上限 6 条，防止异常机器返回过大 payload。
 - 版本：包管理器版本优先；否则取卸载注册表 `DisplayVersion`；其他来源为 `null`。
 
 ### 3.2 API / 事件
@@ -83,22 +93,22 @@ export interface EnvironmentScan {
 
 ### 3.3 主进程
 
-- `src/main/services/package-managers/command.ts`：新增 `runPowerShellCommand(script, timeoutMs)`，固定 `-NoProfile -NonInteractive -ExecutionPolicy Bypass`，UTF-8 preamble；不改变现有命令行为。
+- `src/main/services/package-managers/command.ts`：新增 `runPowerShellCommand(script, timeoutMs)`，固定 `-NoProfile -NonInteractive -ExecutionPolicy Bypass`，使用 UTF-16LE Base64 的 `-EncodedCommand`（避免多行脚本/引号被截断），UTF-8 输出 preamble；不改变现有命令行为。新增 `locateExecutable()` 返回路径与 `executable`/`known-path` 来源，`findExecutable()` 保持字符串返回值。
 - 新增 `src/main/services/installed-apps.ts`：
   - `readWindowsInventory()`：优先读取 `DAIDAI_E2E_DETECTION_FILE`（仅 E2E）；否则一次 PowerShell 查询：
     - `HKLM/HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*`
     - `HKLM\SOFTWARE\WOW6432Node\...\Uninstall\*`、`HKCU\SOFTWARE\WOW6432Node\...\Uninstall\*`
-    - 三类 App Paths 根键
-    - 用户/公共开始菜单 `.lnk`（`WScript.Shell` 解析目标）
-  - 过滤：`DisplayName` 空、`SystemComponent = 1`、`ParentKeyName` 非空、`ReleaseType = Update/Hotfix`。
-  - `parseWindowsInventory(raw)`：去 BOM；接受单对象/数组；字段类型守卫；去重；限制条目数。
-  - `detectWindowsSoftware(inventory, options)`：纯函数，注入 `fileExists` 便于测试；返回 `{ itemId, source, version, evidence }[]`。
+    - HKLM/HKCU 及 WOW6432Node 的 App Paths 根键
+    - 用户/公共开始菜单 `.lnk`（`WScript.Shell.TargetPath` 解析目标）
+  - 过滤：`DisplayName` 空、`SystemComponent = 1`、`ParentKeyName`/`ParentDisplayName` 非空、`ReleaseType` 非空。
+  - 解析：去 BOM；接受单对象/数组；字段类型守卫；去重；限制条目数；`DisplayIcon` 剥离引号与 `,-N` 图标索引；拒绝 UNC/网络路径。
+  - `detectWindowsSoftware(catalog, inventory, options)`：纯函数，注入 `fileExists`/`env` 便于测试；返回 `{ itemId, evidence }[]`。App Paths/开始菜单目标/卸载项路径必须存在；开始菜单忽略卸载/更新器目标。
   - 错误：PowerShell 失败返回空 inventory + error 字符串；`scan.ts` 放入 `scanWarnings`，不抛出。
 - `src/main/services/scan.ts`：
   - `Promise.all` 并行包管理器列表与 Windows inventory。
-  - 先写包管理器命中，再合并 Windows 命中，最后只对仍未命中的条目做 `where.exe`。
-  - `findExecutable` 的路径写入 `evidence`。
-  - 扫描结果 `checkedAt` 保持不变。
+  - 先写包管理器命中，再合并 Windows 命中，最后只对仍未命中的条目做 `locateExecutable`。
+  - 包管理器证据、Windows 证据、PATH/已知目录路径都写入 `Evidence` 列表。
+  - 扫描结果 `checkedAt` 保持不变；E2E 可通过 `DAIDAI_E2E_SKIP_EXECUTABLE_PROBE=1` 跳过 `where.exe`，保证夹具结果确定性。
 
 ### 3.4 安全与权限
 
