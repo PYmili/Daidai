@@ -75,6 +75,7 @@ CI：`.github/workflows/ci.yml` 在 Windows 上跑 `check`（typecheck/lint/test
 
 ## 文档
 
+- 项目 TODO：`TODO.md`
 - 决策：`docs/decisions/0001-package-managers.md`、`docs/decisions/0002-installed-software-detection.md`
 - 已安装检测计划/验收：`docs/plans/2026-11-30-installed-software-detection.md`、`docs/reports/2026-11-30-installed-software-detection.md`
 - 真实功能计划/验收：`docs/plans/2026-11-30-real-environment-features.md`、`docs/reports/2026-11-30-real-features.md`

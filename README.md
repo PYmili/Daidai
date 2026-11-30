@@ -138,6 +138,8 @@ docs/testing/              VMware Windows 11 手动验收手册
 
 ## 当前限制与下一步
 
+项目级待办、优先级与验收索引见 [TODO.md](TODO.md)。
+
 - 实现 Daidai 内置清单、官方下载、哈希/签名校验、静默安装/解压与版本记录；当前目录不含 Daidai 清单。
 - 持续用 `scoop info` / `choco info` 校验候选包名；安装前已做运行时校验，但目录仍可能随上游仓库变化。
 - 真实安装/UAC/卸载/升级只在 VM 验收；CI 不执行真实系统写入。
@@ -158,6 +160,7 @@ This program is free software: you can redistribute it and/or modify it under th
 
 ## 文档
 
+- 项目 TODO：[TODO.md](TODO.md)
 - 包管理底座决策：`docs/decisions/0001-package-managers.md`
 - 已安装检测决策：`docs/decisions/0002-installed-software-detection.md`
 - 已安装检测计划/验收：`docs/plans/2026-11-30-installed-software-detection.md`、`docs/reports/2026-11-30-installed-software-detection.md`
