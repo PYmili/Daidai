@@ -150,6 +150,11 @@ describe('detection rules', () => {
     }
   })
 
+  it('keeps shared-probe items out of Windows executable matching', () => {
+    expect(ruleFor('node-lts').executables).toEqual([])
+    expect(ruleFor('node-current').executables).toEqual([])
+  })
+
   it('orders sources from most to least authoritative', () => {
     const sources = [
       'package-manager',

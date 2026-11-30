@@ -351,4 +351,22 @@ describe('scanEnvironment', () => {
     expect(mocks.listInstalledPackages).not.toHaveBeenCalled()
     expect(result.installed).toEqual([])
   })
+
+  it('skips probes claimed by a detected shared-probe item', async () => {
+    mocks.listInstalledPackages.mockImplementation(
+      async (provider: PackageProviderId): Promise<ProviderInstalledPackages> => ({
+        provider,
+        packages:
+          provider === 'scoop' ? [{ provider: 'scoop', id: 'nodejs', version: '25.0.0' }] : [],
+        error: null
+      })
+    )
+
+    await scanEnvironment(CONTEXT)
+
+    const probed = mocks.locateExecutable.mock.calls.map((call) => call[0] as string)
+
+    expect(probed).not.toContain('node')
+    expect(probed).toContain('python')
+  })
 })

@@ -1,4 +1,4 @@
-import { SOFTWARE_CATALOG } from '@shared/catalog'
+import { findSoftwareItem, SOFTWARE_CATALOG } from '@shared/catalog'
 import { sortDetectionEvidence } from '@shared/detection'
 import type {
   EnvironmentScan,
@@ -202,8 +202,21 @@ export async function scanEnvironment(
   const probeMatches: ProbeMatch[] = []
 
   if (process.env.DAIDAI_E2E_SKIP_EXECUTABLE_PROBE !== '1') {
+    // 同一可执行文件可能对应多个目录项（Node LTS/Current）。如果其中一个已由
+    // 包管理器/系统证据确认，不再用共享 probe 点亮另一个。
+    const claimedProbes = new Set<string>()
+    for (const itemId of detectedIds) {
+      const detected = findSoftwareItem(itemId)
+      if (detected?.probe !== undefined) {
+        claimedProbes.add(detected.probe.toLocaleLowerCase('en-US'))
+      }
+    }
+
     const candidates = SOFTWARE_CATALOG.filter(
-      (item) => !detectedIds.has(item.id) && item.probe !== undefined
+      (item) =>
+        !detectedIds.has(item.id) &&
+        item.probe !== undefined &&
+        !claimedProbes.has(item.probe.toLocaleLowerCase('en-US'))
     )
 
     const probes = await mapLimit(candidates, PROBE_CONCURRENCY, async (item) => {

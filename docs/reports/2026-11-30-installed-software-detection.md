@@ -53,7 +53,7 @@
 - Electron E2E：`pnpm test:e2e` → 12 passed、2 skipped（截图为可选用例）
 - 验收截图：`DAIDAI_CAPTURE_SCREENSHOTS=1 pnpm exec playwright test tests/e2e/screenshots.spec.ts` → 2 passed
 - 真实脚本只读验证：宿主机 `readWindowsInventory()` 返回 `error: null`，卸载表/App Paths/开始菜单条目均非空
-- 既有失败基线：开始前 `pnpm test` 为 26 文件 / 146 用例通过；新增后 148 用例通过，无既有失败
+- 既有失败基线：`main` 历史记录为 21 文件 / 90 用例通过；本分支新增测试后 26 文件 / 148 用例全部通过，无既有失败
 - 压测：未运行（桌面单用户只读扫描，无并发/吞吐目标）；替代证据：PowerShell 单次查询、`mapLimit` 并发上限、证据条数上限与失败降级单测
 - GitHub Actions：待推送后填写
 

@@ -11,6 +11,8 @@ import { packageProviderLabel, type PackageProviderId } from './package-managers
 export interface DetectionRule {
   /** 可执行文件名（含扩展名），用于 App Paths、开始菜单目标与已知路径关联。 */
   readonly executables?: readonly string[]
+  /** 只使用 item.probe 做 PATH 探测，不把 probe 推导出的 exe 用于 App Paths/开始菜单。 */
+  readonly probeOnly?: boolean
   /** 卸载注册表 DisplayName 的完整别名；缺省使用 item.name。 */
   readonly uninstallNames?: readonly string[]
   /** 必须排除的 DisplayName 片段，优先于 uninstallNames。 */
@@ -338,9 +340,11 @@ const DETECTION_RULE_BY_ITEM: Readonly<Record<string, DetectionRule>> = {
   },
   'node-lts': {
     // Node LTS/Current 共用 node.exe，不能仅凭 PATH/注册表同时点亮两项。
+    probeOnly: true,
     uninstallNames: []
   },
   'node-current': {
+    probeOnly: true,
     uninstallNames: []
   }
 }
@@ -384,9 +388,10 @@ function probeExecutables(probe: string | undefined): string[] {
 
 export function detectionRuleFor(item: SoftwareItem): ResolvedDetectionRule {
   const rule = DETECTION_RULE_BY_ITEM[item.id] ?? {}
+  const probeNames = rule.probeOnly === true ? [] : probeExecutables(item.probe)
 
   return {
-    executables: uniqueStrings([...(rule.executables ?? []), ...probeExecutables(item.probe)]),
+    executables: uniqueStrings([...(rule.executables ?? []), ...probeNames]),
     uninstallNames: uniqueStrings(rule.uninstallNames ?? [item.name]),
     uninstallExcludes: uniqueStrings(rule.uninstallExcludes ?? []),
     publishers: uniqueStrings(rule.publishers ?? []),
