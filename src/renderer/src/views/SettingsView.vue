@@ -153,6 +153,7 @@ onMounted(() => {
                   : 'border-control text-muted hover:border-muted hover:text-ink'
               "
               :aria-pressed="store.preference === option.value"
+              :data-testid="`preference-${option.value}`"
               @click="store.setPreference(option.value)"
             >
               {{ option.label }}
@@ -174,6 +175,7 @@ onMounted(() => {
             <div
               v-for="provider in PROVIDERS"
               :key="provider.id"
+              :data-testid="`provider-${provider.id}`"
               class="flex flex-col gap-2 border-b border-rule py-3 last:border-b-0 sm:flex-row sm:items-start sm:justify-between"
             >
               <div class="min-w-0">
@@ -181,7 +183,11 @@ onMounted(() => {
                 <p class="mt-0.5 text-[12px] text-muted">{{ provider.description }}</p>
               </div>
               <div class="min-w-0 text-left sm:text-right">
-                <p class="text-[13px]" :class="statusTone(provider.id)">
+                <p
+                  class="text-[13px]"
+                  :class="statusTone(provider.id)"
+                  :data-testid="`provider-${provider.id}-status`"
+                >
                   {{ statusText(provider.id) }}
                 </p>
                 <p

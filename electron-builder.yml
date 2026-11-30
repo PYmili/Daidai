@@ -27,6 +27,9 @@ nsis:
   shortcutName: ${productName}
   uninstallDisplayName: ${productName}
   createDesktopShortcut: always
+portable:
+  artifactName: ${productName}-${version}-portable.${ext}
+  requestExecutionLevel: user
 npmRebuild: false
 electronDownload:
   mirror: https://npmmirror.com/mirrors/electron/

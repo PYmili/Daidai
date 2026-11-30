@@ -37,7 +37,10 @@ src/renderer/src/        渲染进程：Vue 页面、组件、Pinia、路由、�
   data/                  示例/静态数据（接入后端后替换）
   lib/                   纯函数工具
 src/shared/              IPC 通道、Result、provider 类型与纯函数解析器
+tests/e2e/               Playwright Electron E2E（临时用户目录，不执行真实安装）
 docs/decisions|plans|design|reports 决策、计划、设计、验收报告
+docs/TESTING.md          本地 / CI / VM 测试入口
+docs/testing/            VMware Windows 11 手动验收手册
 ```
 
 - 主进程的业务逻辑应拆成可单测的纯函数/服务模块，`src/main/index.ts` 只负责装配。
@@ -101,11 +104,14 @@ docs/decisions|plans|design|reports 决策、计划、设计、验收报告
 
 ## 7. 测试
 
-- 测试框架：Vitest + `@vue/test-utils` + jsdom。文件名 `*.spec.ts`，与被测代码同目录。
+- 测试框架：Vitest + `@vue/test-utils` + jsdom；跨进程 UI 用 Playwright Electron。Vitest 文件名 `*.spec.ts`，与被测代码同目录。
 - 主进程 provider 测试在文件顶部加 `// @vitest-environment node`；只测解析器/命令构造/夹具，不执行真实安装、系统探测或 Daidai 下载。
 - 优先测试行为与边界：空选择、全选/反选、搜索无结果、筛选计数、体积汇总、弹窗开关。
 - 组件测试必须挂载真实 Pinia（`setActivePinia(createPinia())`）；涉及路由时显式注入 memory router。
-- 不写只验证实现细节的快照测试。CI 至少执行 `pnpm typecheck && pnpm lint && pnpm test`。
+- Electron E2E 放在 `tests/e2e/*.spec.ts`，使用 `tests/e2e/fixtures.ts`；每个测试独立启动构建后的应用，`APPDATA`/`LOCALAPPDATA`/`TEMP` 必须重定向到临时目录，并通过 `DAIDAI_USER_DATA_DIR`/`--user-data-dir` 固定 userData，结束后删除。
+- E2E 只做 UI/只读检测；不得执行真实 Scoop/Chocolatey 安装、Daidai 下载/安装、UAC 或 PATH/注册表写入。真实安装验收只在 VM 中按 `docs/testing/vmware-windows11.md` 执行。
+- 不写只验证实现细节的快照测试。CI 至少执行 `pnpm typecheck && pnpm lint && pnpm test && pnpm build`，并运行 `pnpm test:e2e`。
+- `test-results/`、`playwright-report/` 是生成物，不提交；E2E 依赖变化要同步 `pnpm-lock.yaml`。
 - 需要 Node 环境的纯逻辑测试在文件顶部加 `// @vitest-environment node`。
 
 ## 8. Git 与提交
@@ -126,7 +132,7 @@ docs/decisions|plans|design|reports 决策、计划、设计、验收报告
 - 区分用户级/系统级环境变量；需要管理员权限的操作必须显式提示并处理 UAC 取消。
 - 软件安装器优先使用官方静默参数；执行前校验签名/来源，失败时保留可回滚步骤。
 - Scoop 默认在 `%USERPROFILE%\scoop`（用户级），Chocolatey 默认在 `C:\ProgramData\chocolatey`（机器级，需要管理员）；Daidai 当前使用 `app.getPath('userData')/packages` 作为只读检测路径，`machine` scope 的安装路径与 UAC 流程待实现。不要假设三者已安装，先检测再操作。
-- 打包只维护 Windows x64 + NSIS；涉及代码签名时补 CI 配置，不在本地提交证书。
+- 打包只维护 Windows x64：NSIS 安装包 + `portable` 免安装单 exe；涉及代码签名时补 CI 配置，不在本地提交证书。便携版仍使用 Electron 默认 `%APPDATA%` 用户数据目录，除非显式接入 `PORTABLE_EXECUTABLE_DIR` 策略。
 
 ## 10. 文档与验收
 

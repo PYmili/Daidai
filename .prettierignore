@@ -2,6 +2,8 @@ out
 dist
 coverage
 .taste-skill
+playwright-report
+test-results
 .env.local
 scripts/github/git-askpass.sh
 pnpm-lock.yaml

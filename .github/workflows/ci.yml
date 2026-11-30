@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   check:
@@ -32,3 +33,60 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+  e2e:
+    name: Electron E2E + Windows portable
+    needs: check
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build and run Electron E2E
+        run: pnpm test:e2e
+        env:
+          ELECTRON_ENABLE_LOGGING: '1'
+
+      - name: Package Windows portable
+        run: pnpm package:portable
+
+      - name: Generate portable checksum
+        shell: pwsh
+        run: |
+          $portable = Get-ChildItem dist -Filter '*-portable.exe' | Select-Object -First 1
+          if ($null -eq $portable) { throw 'Portable executable not found in dist/' }
+          $hash = Get-FileHash $portable.FullName -Algorithm SHA256
+          "$($hash.Hash)  $($portable.Name)" | Set-Content -Encoding ascii dist/SHA256SUMS.txt
+
+      - name: Upload Windows portable
+        uses: actions/upload-artifact@v4
+        with:
+          name: Daidai-Windows-portable
+          path: |
+            dist/*-portable.exe
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Playwright artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-artifacts
+          path: |
+            playwright-report
+            test-results
+          if-no-files-found: ignore
+          retention-days: 7

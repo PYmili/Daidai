@@ -2,7 +2,7 @@
 
 Windows 开发环境一键配置工具：图形化勾选软件、设置国内下载源、写入基础环境变量与配置文件，并通过配置方案在新机器上复现环境。
 
-> **当前状态（v0.1.0 预览）**：工程初始化 + 应用外壳 + 包管理底座只读检测（Scoop / Chocolatey / Daidai）。安装/下载、镜像写入、环境变量与配置方案尚未接入；软件列表中的安装状态、版本和体积仍是示例数据。
+> **当前状态（v0.1.0 预览）**：工程初始化 + 应用外壳 + 包管理底座只读检测（Scoop / Chocolatey / Daidai）+ Electron E2E 与 Windows CI。安装/下载、镜像写入、环境变量与配置方案尚未接入；软件列表中的安装状态、版本和体积仍是示例数据。
 
 ![Daidai 环境配置界面](docs/reports/assets/2026-11-29/desktop.jpg)
 
@@ -12,8 +12,8 @@ Windows 开发环境一键配置工具：图形化勾选软件、设置国内下
 - Vue 3.5 + TypeScript 5.9 + Vue Router 5 + Pinia 4
 - Tailwind CSS v4 + shadcn-vue 风格组件（Reka UI）
 - 包管理底座：Scoop + Chocolatey + Daidai 内置直装（只读检测与 provider 契约；安装未接入）
-- Vitest + Vue Test Utils
-- electron-builder（Windows x64 / NSIS）
+- Vitest + Vue Test Utils + Playwright（Electron E2E）
+- electron-builder（Windows x64 / NSIS + portable）
 - 本地字体：Public Sans + JetBrains Mono（Fontsource，离线可用）
 
 ## 包管理底座
@@ -45,11 +45,23 @@ pnpm dev
 | `pnpm typecheck`                                           | 主进程/预加载 + 渲染器两套 TypeScript 检查 |
 | `pnpm lint`                                                | ESLint                                     |
 | `pnpm test`                                                | Vitest 全量测试                            |
+| `pnpm test:e2e`                                            | 构建后运行 Electron E2E（Playwright）      |
 | `pnpm test -- src/renderer/src/stores/environment.spec.ts` | 运行单个测试文件                           |
 | `pnpm format`                                              | Prettier 格式化                            |
 | `pnpm build`                                               | 类型检查 + electron-vite 构建，输出 `out/` |
 | `pnpm build:unpack`                                        | 构建并生成未打包目录，便于本地验证         |
+| `pnpm build:portable`                                      | 构建 Windows x64 便携版，输出 `dist/`      |
 | `pnpm build:win`                                           | 构建 Windows NSIS 安装包，输出 `dist/`     |
+
+### 便携版
+
+```bash
+pnpm build:portable
+```
+
+输出 `dist/Daidai-<version>-portable.exe`，单文件、免安装，适合复制到 Windows 11 虚拟机直接运行。便携版仍按 Electron 默认把用户数据放在 `%APPDATA%` 下的应用目录；如需完全自包含，需要后续接入 `PORTABLE_EXECUTABLE_DIR` 数据目录策略。
+
+GitHub Actions 在 CI 成功后自动构建并上传 `Daidai-Windows-portable` 工件，包含便携版 exe 和 `SHA256SUMS.txt`。
 
 ## 项目结构
 
@@ -68,9 +80,13 @@ src/renderer/src/
   data/                    示例软件目录（接入系统探测后替换）
   lib/                     格式化与导航常量
   assets/main.css          设计令牌 + Tailwind 入口
+tests/e2e/                 Playwright Electron E2E（临时用户目录）
+playwright.config.ts       E2E 配置
 docs/decisions/            ADR（架构决策记录）
 docs/plans|design|reports  计划、设计方向、验收报告
-.github/workflows/ci.yml   Windows CI：typecheck / lint / test / build
+docs/TESTING.md            测试入口（本地 / CI / VM）
+docs/testing/              VMware Windows 11 手动验收手册
+.github/workflows/ci.yml   Windows CI：check（typecheck/lint/test/build）+ e2e
 ```
 
 渲染器使用 hash 路由（`createWebHashHistory`），保证生产环境 `file://` 下可直接工作。特权操作一律通过 `ipcMain.handle` + preload `window.api` 实现，渲染器不直接使用 Node。
@@ -89,21 +105,27 @@ docs/plans|design|reports  计划、设计方向、验收报告
 ## 测试与 CI
 
 - Vitest 覆盖 store 选择/筛选/汇总、体积格式化、就绪度组件，以及包管理器解析器、命令构造、输出解析、Daidai 内置状态/store 解析和偏好持久化。
-- GitHub Actions 在 Windows 上执行 `pnpm typecheck && pnpm lint && pnpm test && pnpm build`。
-- 当前没有 E2E；安装引擎接入后再补 Electron/Playwright 流程测试。
-- 测试不执行真实 Scoop/Chocolatey 命令，不修改系统。
+- Playwright Electron E2E 覆盖启动、配置预览、设置页三底座检测、强制 Scoop 不可用提示、强制 Daidai 机器级锁；`pnpm test:e2e` 会先构建，并使用临时 `APPDATA`/`LOCALAPPDATA`，不污染真实用户目录。
+- GitHub Actions 在 Windows Server runner 上执行 `check`（typecheck / lint / test / build）和 `e2e` 两个 job；E2E 通过后构建 Windows x64 便携版，上传 `Daidai-Windows-portable`（exe + `SHA256SUMS.txt`）；E2E 失败时上传 `playwright-artifacts`。Windows 11 兼容性用 VM 验收。
+- 测试不执行真实 Scoop/Chocolatey 安装、Daidai 下载/安装、UAC 或系统写入；真实安装验收在 VMware Windows 11 隔离环境进行。
+- 完整测试说明：`docs/TESTING.md`；VM 手册：`docs/testing/vmware-windows11.md`。
 
 ## 当前限制与下一步
 
 - 实现 Daidai 内置清单、官方下载、哈希/签名校验、静默安装/解压与版本记录。
 - 校验候选外部包名（`scoop info` / `choco info`），接入真实已安装状态并替换示例。
 - 实现应用内一键安装 Scoop/Chocolatey（明确来源、UAC、取消路径）与安装队列、进度、失败回滚。
+- 安装引擎接入后补真实安装/UAC/回滚的 E2E 与 VM 用例。
 - 加入单项覆盖 UI、镜像源写入、环境变量/注册表写入、配置方案导入导出。
 - 完善 Windows 代码签名与自动更新。
 
 ## 文档
 
 - 包管理底座决策：`docs/decisions/0001-package-managers.md`
+- 测试入口：`docs/TESTING.md`
+- VMware Windows 11 测试手册：`docs/testing/vmware-windows11.md`
+- 测试基础设施计划/实施记录：`docs/plans/2026-11-30-testing-infrastructure.md`、`docs/reports/2026-11-30-testing-infrastructure.md`
+- 便携版打包计划/实施记录：`docs/plans/2026-11-30-portable-packaging.md`、`docs/reports/2026-11-30-portable-packaging.md`
 - 包管理契约计划/验收：`docs/plans/2026-11-29-package-manager-contract.md`、`docs/reports/2026-11-29-package-manager-contract.md`
 - Daidai 基座计划/验收：`docs/plans/2026-11-29-daidai-provider.md`、`docs/reports/2026-11-29-daidai-provider.md`
 - 初始化计划：`docs/plans/2026-11-29-init-dev-environment.md`

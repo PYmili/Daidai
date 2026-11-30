@@ -24,12 +24,15 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
+    "test:e2e": "pnpm build && playwright test",
     "start": "electron-vite preview",
     "dev": "electron-vite dev",
     "build": "pnpm run typecheck && electron-vite build",
     "postinstall": "install-electron && electron-builder install-app-deps",
     "build:unpack": "pnpm run build && electron-builder --dir",
-    "build:win": "pnpm run build && electron-builder --win"
+    "build:win": "pnpm run build && electron-builder --win",
+    "package:portable": "electron-builder --win portable --x64 --publish never",
+    "build:portable": "pnpm run build && pnpm run package:portable"
   },
   "dependencies": {
     "@electron-toolkit/preload": "^3.0.2",
@@ -41,6 +44,7 @@
     "@electron-toolkit/tsconfig": "^2.0.0",
     "@fontsource-variable/jetbrains-mono": "^5.3.0",
     "@fontsource-variable/public-sans": "^5.3.0",
+    "@playwright/test": "^1.65.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^24.19.2",
     "@vitejs/plugin-vue": "^6.0.10",

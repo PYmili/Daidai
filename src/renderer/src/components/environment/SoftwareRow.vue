@@ -19,6 +19,7 @@ const emit = defineEmits<{ toggle: [id: string] }>()
   <div
     class="relative grid grid-cols-[18px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-3 py-3 transition-colors md:grid-cols-[18px_minmax(0,1fr)_88px_88px_84px_84px]"
     :class="props.selected ? 'bg-raised/35' : ''"
+    :data-testid="`software-${props.item.id}`"
   >
     <span
       v-if="props.selected"

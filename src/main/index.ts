@@ -4,6 +4,14 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { registerPackageManagerIpcHandlers } from './ipc/package-managers'
 
+// E2E/隔离环境专用：在 app ready 前把用户数据与会话数据固定到临时目录。
+const isolatedUserDataDir = process.env.DAIDAI_USER_DATA_DIR
+
+if (isolatedUserDataDir !== undefined && isolatedUserDataDir !== '') {
+  app.setPath('userData', isolatedUserDataDir)
+  app.setPath('sessionData', isolatedUserDataDir)
+}
+
 function createWindow(): void {
   const mainWindow = new BrowserWindow({
     width: 1360,
