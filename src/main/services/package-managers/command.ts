@@ -244,7 +244,7 @@ export async function refreshProcessPath(): Promise<void> {
         '-ExecutionPolicy',
         'Bypass',
         '-Command',
-        "[Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')"
+        "[Console]::OutputEncoding = [Text.Encoding]::UTF8; $OutputEncoding = [Text.Encoding]::UTF8; [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')"
       ],
       10_000
     )
@@ -259,10 +259,20 @@ export async function refreshProcessPath(): Promise<void> {
       .map((entry) => entry.trim())
       .filter((entry) => entry !== '')
 
+    const userProfile = process.env.USERPROFILE ?? ''
+    const scoopRoot = process.env.SCOOP ?? (userProfile === '' ? '' : join(userProfile, 'scoop'))
+    const scoopGlobalRoot = process.env.SCOOP_GLOBAL ?? 'C:\\ProgramData\\scoop'
+    const chocolateyRoot = process.env.ChocolateyInstall ?? 'C:\\ProgramData\\chocolatey'
+    const extra = [
+      scoopRoot === '' ? '' : join(scoopRoot, 'shims'),
+      join(scoopGlobalRoot, 'shims'),
+      join(chocolateyRoot, 'bin')
+    ].filter((entry) => entry !== '')
+
     const seen = new Set<string>()
     const merged: string[] = []
 
-    for (const entry of [...current, ...persistent]) {
+    for (const entry of [...current, ...persistent, ...extra]) {
       const key = entry.toLocaleLowerCase('en-US')
       if (!seen.has(key)) {
         seen.add(key)
@@ -278,13 +288,11 @@ export async function refreshProcessPath(): Promise<void> {
 
 function knownExecutablePaths(name: string): string[] {
   const userProfile = process.env.USERPROFILE ?? ''
+  const scoopRoot = process.env.SCOOP ?? join(userProfile, 'scoop')
   const chocolateyRoot = process.env.ChocolateyInstall ?? 'C:\\ProgramData\\chocolatey'
 
   if (name === 'scoop') {
-    return [
-      join(userProfile, 'scoop', 'shims', 'scoop.cmd'),
-      join(userProfile, 'scoop', 'shims', 'scoop.ps1')
-    ]
+    return [join(scoopRoot, 'shims', 'scoop.cmd'), join(scoopRoot, 'shims', 'scoop.ps1')]
   }
 
   if (name === 'choco') {
@@ -292,8 +300,8 @@ function knownExecutablePaths(name: string): string[] {
   }
 
   return [
-    join(userProfile, 'scoop', 'shims', `${name}.exe`),
-    join(userProfile, 'scoop', 'shims', `${name}.cmd`),
+    join(scoopRoot, 'shims', `${name}.exe`),
+    join(scoopRoot, 'shims', `${name}.cmd`),
     join(chocolateyRoot, 'bin', `${name}.exe`)
   ]
 }

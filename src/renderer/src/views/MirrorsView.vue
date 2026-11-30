@@ -245,6 +245,10 @@ onMounted(() => {
           </div>
         </dl>
 
+        <p v-if="store.error" class="mt-3 text-[12px] text-negative" role="alert">
+          {{ store.error }}
+        </p>
+
         <DialogFooter>
           <Button variant="outline" @click="confirmOpen = false">取消</Button>
           <Button :disabled="store.applyingTargetId !== null" @click="confirmApply">

@@ -293,7 +293,7 @@ onMounted(() => {
       <ol v-else class="mt-3 divide-y divide-rule border-y border-rule">
         <li
           v-for="(entry, index) in store.pathEntries"
-          :key="entry"
+          :key="`${index}-${entry}`"
           class="flex items-center gap-3 px-3 py-2.5"
         >
           <span class="w-8 shrink-0 font-mono text-[11px] text-muted tabular-nums">
@@ -383,6 +383,10 @@ onMounted(() => {
           </div>
         </div>
 
+        <p v-if="store.error" class="mt-3 text-[12px] text-negative" role="alert">
+          {{ store.error }}
+        </p>
+
         <DialogFooter>
           <Button variant="outline" @click="dialogOpen = false">取消</Button>
           <Button
@@ -404,6 +408,9 @@ onMounted(() => {
             此操作会立即写入当前用户注册表，无法撤销。
           </DialogDescription>
         </DialogHeader>
+        <p v-if="store.error" class="mt-3 text-[12px] text-negative" role="alert">
+          {{ store.error }}
+        </p>
         <DialogFooter>
           <Button variant="outline" @click="confirmDeleteName = null">取消</Button>
           <Button variant="destructive" :disabled="store.saving" @click="confirmDelete">

@@ -1,7 +1,11 @@
 // @vitest-environment node
 
-import { describe, expect, it } from 'vitest'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  detectScoopInstalledScope,
   parseBootstrapRequest,
   parseCancelRequest,
   parseInstallJobRequest,
@@ -47,15 +51,9 @@ describe('install job request parsing', () => {
   })
 
   it('validates package action requests', () => {
-    expect(
-      parsePackageActionRequest({ jobId, itemId: 'git', provider: 'scoop', scope: 'user' }).ok
-    ).toBe(true)
-    expect(
-      parsePackageActionRequest({ jobId, itemId: 'git', provider: 'daidai', scope: 'user' }).ok
-    ).toBe(false)
-    expect(
-      parsePackageActionRequest({ jobId, itemId: 'git', provider: 'scoop', scope: 'machine' }).ok
-    ).toBe(false)
+    expect(parsePackageActionRequest({ jobId, itemId: 'git', provider: 'scoop' }).ok).toBe(true)
+    expect(parsePackageActionRequest({ jobId, itemId: 'git', provider: 'daidai' }).ok).toBe(false)
+    expect(parsePackageActionRequest({ jobId, itemId: '', provider: 'scoop' }).ok).toBe(false)
   })
 
   it('validates bootstrap and cancel requests', () => {
@@ -63,5 +61,27 @@ describe('install job request parsing', () => {
     expect(parseBootstrapRequest({ jobId, provider: 'daidai' }).ok).toBe(false)
     expect(parseCancelRequest({ jobId })).toEqual({ jobId })
     expect(parseCancelRequest({ jobId: 'x' })).toBeNull()
+  })
+})
+
+describe('Scoop installed scope detection', () => {
+  let root = ''
+
+  afterEach(async () => {
+    vi.unstubAllEnvs()
+    if (root !== '') {
+      await rm(root, { recursive: true, force: true })
+      root = ''
+    }
+  })
+
+  it('detects global apps from SCOOP_GLOBAL and defaults to user', async () => {
+    root = await mkdtemp(join(tmpdir(), 'daidai-scoop-'))
+    vi.stubEnv('SCOOP_GLOBAL', root)
+
+    expect(detectScoopInstalledScope({ id: 'git' })).toBe('user')
+
+    await mkdir(join(root, 'apps', 'git'), { recursive: true })
+    expect(detectScoopInstalledScope({ id: 'git' })).toBe('global')
   })
 })

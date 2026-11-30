@@ -1,7 +1,6 @@
 import type { InstallRequestItem } from './install-plan'
 import type {
   AutoProviderId,
-  InstallScope,
   PackageManagerPreference,
   PackageProviderId
 } from './package-managers'
@@ -61,7 +60,6 @@ export interface PackageActionRequest {
   readonly jobId: string
   readonly itemId: string
   readonly provider: AutoProviderId
-  readonly scope: InstallScope
 }
 
 export interface BootstrapRequest {

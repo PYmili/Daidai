@@ -121,9 +121,6 @@ function close(): void {
       </dl>
 
       <DialogFooter>
-        <Button v-if="jobsStore.running" variant="outline" @click="jobsStore.cancel()">
-          停止（当前步骤完成后生效）
-        </Button>
         <Button v-if="finished" @click="close">关闭</Button>
       </DialogFooter>
     </DialogContent>

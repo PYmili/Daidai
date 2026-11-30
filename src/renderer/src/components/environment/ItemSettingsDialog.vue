@@ -193,8 +193,7 @@ async function upgrade(): Promise<void> {
   actionBusy.value = true
   actionError.value = null
   actionMessage.value = null
-  const currentScope: InstallScope = providerId === 'chocolatey' ? 'global' : 'user'
-  await jobsStore.upgrade(item.value.id, providerId, currentScope)
+  await jobsStore.upgrade(item.value.id, providerId)
   actionBusy.value = false
 
   if (jobsStore.result?.results[0]?.status === 'done') {
@@ -227,8 +226,7 @@ async function uninstall(): Promise<void> {
   actionBusy.value = true
   actionError.value = null
   actionMessage.value = null
-  const currentScope: InstallScope = providerId === 'chocolatey' ? 'global' : 'user'
-  await jobsStore.uninstall(item.value.id, providerId, currentScope)
+  await jobsStore.uninstall(item.value.id, providerId)
   actionBusy.value = false
   confirmUninstall.value = false
 
@@ -414,6 +412,9 @@ function daidaiRefLabel(): string {
           </div>
           <p class="mt-2 text-[12px] leading-relaxed text-muted">
             底座：{{ providerLabel }}<span v-if="requiresElevation"> · 需要管理员/UAC</span>
+          </p>
+          <p class="mt-1 text-[11px] leading-relaxed text-muted">
+            路径为默认预览；自定义 SCOOP / SCOOP_GLOBAL 时以实际配置为准。
           </p>
         </div>
       </div>

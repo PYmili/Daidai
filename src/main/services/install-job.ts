@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { findSoftwareItem } from '@shared/catalog'
 import { buildInstallPlan, type InstallPlanItem } from '@shared/install-plan'
 import type {
@@ -15,9 +17,11 @@ import {
   isAutoProviderId,
   isPackageManagerPreference,
   type AutoProviderId,
+  type InstallScope,
+  type PackageRef,
   type ProviderStatus
 } from '@shared/package-managers'
-import { isInstallScope, normalizeSoftwareSettings } from '@shared/software-settings'
+import { normalizeSoftwareSettings } from '@shared/software-settings'
 import { bootstrapProgressEvent, bootstrapProvider } from './bootstrap'
 import { runPowerShellScript } from './elevation'
 import {
@@ -47,7 +51,7 @@ import {
   buildScoopUpdateArgs,
   parseScoopBucketNames
 } from './package-managers/scoop'
-import { appendRunLog } from './runs'
+import { appendRunLog, type RunLogInput } from './runs'
 
 const INSTALL_TIMEOUT_MS = 30 * 60_000
 const INFO_TIMEOUT_MS = 90_000
@@ -138,17 +142,12 @@ export function parsePackageActionRequest(input: unknown): ParsedActionRequest {
     return { ok: false, message: '底座必须是 Scoop 或 Chocolatey。' }
   }
 
-  if (!isInstallScope(input.scope)) {
-    return { ok: false, message: '安装范围无效。' }
-  }
-
   return {
     ok: true,
     request: {
       jobId: input.jobId,
       itemId: input.itemId,
-      provider: input.provider,
-      scope: input.scope
+      provider: input.provider
     }
   }
 }
@@ -212,6 +211,15 @@ function psLiteral(value: string): string {
 
 function psArray(values: readonly string[]): string {
   return `@(${values.map(psLiteral).join(', ')})`
+}
+
+/**
+ * Scoop 的安装列表不返回 scope，卸载/升级前根据实际目录判断：
+ * 全局应用在 %ProgramData%\\scoop\\apps（或 SCOOP_GLOBAL），否则按用户级处理。
+ */
+export function detectScoopInstalledScope(ref: PackageRef): InstallScope {
+  const globalRoot = process.env.SCOOP_GLOBAL ?? 'C:\\ProgramData\\scoop'
+  return existsSync(join(globalRoot, 'apps', ref.id)) ? 'global' : 'user'
 }
 
 function providerStatus(
@@ -486,10 +494,10 @@ async function performInstall(
   const installed = await verifyInstalled(plan, context)
 
   return {
-    status: 'done',
+    status: installed ? 'done' : 'failed',
     message: installed
       ? `已安装 ${itemName}`
-      : `安装命令已完成，但列表中暂未出现 ${itemName}；请刷新检测。`,
+      : `安装命令已完成，但列表中暂未确认 ${itemName}；请刷新检测。`,
     output
   }
 }
@@ -515,13 +523,16 @@ async function performPackageAction(
 
   ensureProviderInstalled(statuses, request.provider)
 
+  const scope: InstallScope =
+    request.provider === 'chocolatey' ? 'global' : detectScoopInstalledScope(ref)
+
   const args =
     action === 'uninstall'
       ? request.provider === 'scoop'
-        ? buildScoopUninstallArgs(ref, { global: request.scope === 'global' })
+        ? buildScoopUninstallArgs(ref, { global: scope === 'global' })
         : buildChocolateyUninstallArgs(ref)
       : request.provider === 'scoop'
-        ? buildScoopUpdateArgs(ref, { global: request.scope === 'global' })
+        ? buildScoopUpdateArgs(ref, { global: scope === 'global' })
         : buildChocolateyUpgradeArgs(ref)
 
   emitProgress(
@@ -537,7 +548,7 @@ async function performPackageAction(
   )
 
   const output =
-    request.provider === 'scoop' && request.scope === 'user'
+    request.provider === 'scoop' && scope === 'user'
       ? await runScoopUserCommand(
           args,
           emit,
@@ -565,6 +576,14 @@ async function performPackageAction(
     status: 'done',
     message: action === 'uninstall' ? `已卸载 ${item.name}` : `已升级 ${item.name}`,
     output
+  }
+}
+
+async function safeLog(userDataPath: string, input: RunLogInput): Promise<void> {
+  try {
+    await appendRunLog(userDataPath, input)
+  } catch {
+    // 运行记录写入失败不应改变安装结果。
   }
 }
 
@@ -649,6 +668,7 @@ export async function runInstallJob(
           emit,
           index + 1
         )
+        const succeeded = outcome.status === 'done'
         results.push({
           itemId: item.itemId,
           itemName: item.item.name,
@@ -663,15 +683,15 @@ export async function runInstallJob(
           'install',
           item.itemId,
           item.item.name,
-          'done',
+          succeeded ? 'done' : 'failed',
           outcome.message,
           index + 1,
           plan.length
         )
-        await appendRunLog(context.daidaiUserDataPath, {
+        await safeLog(context.daidaiUserDataPath, {
           kind: 'install',
           title: `安装 ${item.item.name}`,
-          status: 'success',
+          status: succeeded ? 'success' : 'failed',
           detail: `${item.provider} · ${item.version ?? '最新版'} · ${item.scope} · ${outcome.message}`,
           output: outcome.output,
           jobId: request.jobId
@@ -698,7 +718,7 @@ export async function runInstallJob(
             index + 1,
             plan.length
           )
-          await appendRunLog(context.daidaiUserDataPath, {
+          await safeLog(context.daidaiUserDataPath, {
             kind: 'install',
             title: `安装 ${item.item.name}`,
             status: 'cancelled',
@@ -721,7 +741,7 @@ export async function runInstallJob(
           index + 1,
           plan.length
         )
-        await appendRunLog(context.daidaiUserDataPath, {
+        await safeLog(context.daidaiUserDataPath, {
           kind: 'install',
           title: `安装 ${item.item.name}`,
           status: 'failed',
@@ -736,7 +756,7 @@ export async function runInstallJob(
     const failedCount = results.filter((result) => result.status === 'failed').length
     const cancelledCount = results.filter((result) => result.status === 'cancelled').length
 
-    await appendRunLog(context.daidaiUserDataPath, {
+    await safeLog(context.daidaiUserDataPath, {
       kind: 'install',
       title: '安装队列完成',
       status: failedCount > 0 ? 'failed' : cancelledCount > 0 ? 'cancelled' : 'success',
@@ -791,11 +811,11 @@ export async function runPackageAction(
       1
     )
 
-    await appendRunLog(context.daidaiUserDataPath, {
+    await safeLog(context.daidaiUserDataPath, {
       kind: action,
       title: `${action === 'uninstall' ? '卸载' : '升级'} ${itemName}`,
       status: 'success',
-      detail: `${request.provider} · ${request.scope} · ${outcome.message}`,
+      detail: `${request.provider} · ${outcome.message}`,
       output: outcome.output,
       jobId: request.jobId
     })
@@ -832,7 +852,7 @@ export async function runPackageAction(
       1
     )
 
-    await appendRunLog(context.daidaiUserDataPath, {
+    await safeLog(context.daidaiUserDataPath, {
       kind: action,
       title: `${action === 'uninstall' ? '卸载' : '升级'} ${itemName}`,
       status: cancelled ? 'cancelled' : 'failed',
@@ -876,7 +896,7 @@ export async function runBootstrap(
       emit(bootstrapProgressEvent(request.jobId, request.provider, phase, message))
     })
 
-    await appendRunLog(context.daidaiUserDataPath, {
+    await safeLog(context.daidaiUserDataPath, {
       kind: 'bootstrap',
       title: `安装 ${request.provider === 'scoop' ? 'Scoop' : 'Chocolatey'} 底座`,
       status: result.script.ok ? 'success' : result.script.cancelled ? 'cancelled' : 'failed',

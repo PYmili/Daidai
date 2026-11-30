@@ -70,6 +70,28 @@ if (runs.response.ok) {
         `workflow    ${run.name} #${run.run_number}: ${run.status} / ${run.conclusion ?? '-'}`
       )
       console.log(`            ${run.html_url}`)
+
+      const jobs = await github(`/actions/runs/${run.id}/jobs`)
+      if (jobs.response.ok) {
+        for (const job of jobs.data.jobs ?? []) {
+          const current = (job.steps ?? []).find((step) => step.status === 'in_progress')
+          console.log(
+            `  job       ${job.name}: ${job.status} / ${job.conclusion ?? '-'}${current ? ` · ${current.name}` : ''}`
+          )
+          for (const step of job.steps ?? []) {
+            if (
+              step.status === 'completed' &&
+              step.conclusion !== 'success' &&
+              step.conclusion !== 'skipped'
+            ) {
+              console.log(`    step    ${step.name}: ${step.status} / ${step.conclusion}`)
+            }
+            if (step.status === 'in_progress') {
+              console.log(`    step    ${step.name}: ${step.status}`)
+            }
+          }
+        }
+      }
     }
   }
 }

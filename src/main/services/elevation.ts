@@ -68,13 +68,13 @@ async function readOptional(path: string): Promise<string | null> {
   }
 }
 
-function parseResult(raw: string | null): ScriptResultFile | null {
+export function parseScriptResult(raw: string | null): ScriptResultFile | null {
   if (raw === null || raw.trim() === '') {
     return null
   }
 
   try {
-    const parsed: unknown = JSON.parse(raw)
+    const parsed: unknown = JSON.parse(raw.replace(/^\uFEFF/, ''))
     return typeof parsed === 'object' && parsed !== null ? (parsed as ScriptResultFile) : null
   } catch {
     return null
@@ -88,7 +88,6 @@ function isCancelled(exitCode: number | null, output: string): boolean {
 
   const normalized = output.toLocaleLowerCase('en-US')
   return (
-    normalized.includes('1223') ||
     normalized.includes('canceled by the user') ||
     normalized.includes('cancelled by the user') ||
     output.includes('操作已被用户取消') ||
@@ -125,7 +124,7 @@ export async function runPowerShellScript(
     )
 
     const transcript = (await readOptional(logPath)) ?? ''
-    const parsed = parseResult(await readOptional(resultPath))
+    const parsed = parseScriptResult(await readOptional(resultPath))
     const resultError =
       typeof parsed?.error === 'string' && parsed.error !== '' ? parsed.error : null
     const combinedOutput = [transcript, command.stdout, command.stderr].filter(Boolean).join('\n')

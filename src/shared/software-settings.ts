@@ -86,7 +86,13 @@ export function resolveSoftware(
   settings: SoftwareSettings,
   preference: PackageManagerPreference
 ): PackageResolution {
-  return resolvePackageProvider(settingsToCandidate(item, settings), preference)
+  const resolution = resolvePackageProvider(settingsToCandidate(item, settings), preference)
+
+  if (resolution.ok && resolution.provider === 'scoop' && settings.scope === 'global') {
+    return { ...resolution, requiresElevation: true }
+  }
+
+  return resolution
 }
 
 export function effectiveScope(

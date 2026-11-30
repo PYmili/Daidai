@@ -15,7 +15,7 @@ import {
   listInstalledPackages,
   type PackageManagerDetectionContext
 } from './package-managers'
-import { findExecutable } from './package-managers/command'
+import { findExecutable, refreshProcessPath } from './package-managers/command'
 import { getSystemInfo } from './system'
 
 const PROVIDERS: readonly PackageProviderId[] = ['scoop', 'chocolatey', 'daidai']
@@ -37,6 +37,7 @@ function packagesById(
 export async function scanEnvironment(
   context: PackageManagerDetectionContext
 ): Promise<EnvironmentScan> {
+  await refreshProcessPath()
   const detection = await detectPackageManagers(context)
   const lists: ProviderInstalledPackages[] = await Promise.all(
     PROVIDERS.map((provider) => listInstalledPackages(provider, context))

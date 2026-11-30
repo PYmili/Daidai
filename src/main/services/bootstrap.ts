@@ -22,7 +22,8 @@ function scoopScript(): string {
     "$ProgressPreference = 'SilentlyContinue'",
     '[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072',
     `irm ${SCOOP_URL} | iex`,
-    "$scoopCmd = Join-Path $env:USERPROFILE 'scoop\\shims\\scoop.cmd'",
+    "$scoopRoot = if ($env:SCOOP) { $env:SCOOP } else { Join-Path $env:USERPROFILE 'scoop' }",
+    "$scoopCmd = Join-Path $scoopRoot 'shims\\scoop.cmd'",
     "if (-not (Test-Path -LiteralPath $scoopCmd)) { throw 'Scoop 安装后仍未找到 scoop.cmd。' }"
   ].join('\n')
 }
@@ -33,7 +34,8 @@ function chocolateyScript(): string {
     "$ProgressPreference = 'SilentlyContinue'",
     '[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072',
     `iex ((New-Object System.Net.WebClient).DownloadString('${CHOCOLATEY_URL}'))`,
-    "$chocoPath = 'C:\\ProgramData\\chocolatey\\bin\\choco.exe'",
+    "$chocoRoot = if ($env:ChocolateyInstall) { $env:ChocolateyInstall } else { 'C:\\ProgramData\\chocolatey' }",
+    "$chocoPath = Join-Path $chocoRoot 'bin\\choco.exe'",
     "if (-not (Test-Path -LiteralPath $chocoPath)) { throw 'Chocolatey 安装后仍未找到 choco.exe。' }"
   ].join('\n')
 }

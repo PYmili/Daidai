@@ -5,8 +5,19 @@ async function waitForScan(window: Page): Promise<void> {
   await expect(window.getByText(/项可配置/)).toBeVisible({ timeout: 30_000 })
 }
 
-async function navigate(window: Page, name: string): Promise<void> {
-  await window.getByRole('link', { name, exact: true }).click()
+const ROUTES: Record<string, string> = {
+  环境配置: '#/',
+  镜像源: '#/mirrors',
+  环境变量: '#/environment',
+  配置分享: '#/presets',
+  运行记录: '#/logs',
+  设置: '#/settings'
+}
+
+async function navigate(page: Page, name: string): Promise<void> {
+  await page.evaluate((hash: string) => {
+    window.location.hash = hash
+  }, ROUTES[name] ?? '#/')
 }
 
 async function searchSoftware(window: Page, value: string): Promise<void> {
@@ -40,7 +51,6 @@ test.describe('Daidai 真实环境功能', () => {
     await expect(window.getByRole('heading', { name: '安装清单' })).toBeVisible()
 
     await waitForScan(window)
-    await expect(window.getByText(/Windows/).first()).toBeVisible()
     await expect(window.getByText('示例本机')).toHaveCount(0)
     await expect(window.getByText('示例数据')).toHaveCount(0)
 

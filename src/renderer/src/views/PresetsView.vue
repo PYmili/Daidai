@@ -259,6 +259,9 @@ onMounted(() => {
           <p v-if="!canSaveCurrent" class="mt-2 text-[12px] leading-relaxed text-warning">
             当前没有已选软件，也没有非官方镜像选择；请先配置环境。
           </p>
+          <p v-if="store.error" class="mt-2 text-[12px] text-negative" role="alert">
+            {{ store.error }}
+          </p>
         </div>
 
         <DialogFooter>
@@ -281,6 +284,9 @@ onMounted(() => {
             确认删除「{{ deleteTarget?.name }}」？此操作无法撤销。
           </DialogDescription>
         </DialogHeader>
+        <p v-if="store.error" class="mt-3 text-[12px] text-negative" role="alert">
+          {{ store.error }}
+        </p>
         <DialogFooter>
           <Button variant="outline" @click="deleteTarget = null">取消</Button>
           <Button variant="destructive" :disabled="store.saving" @click="confirmDelete">

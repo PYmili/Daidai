@@ -15,6 +15,8 @@ import {
 import { CommandExecutionError, runCommand } from './package-managers/command'
 
 const POWERSHELL = 'powershell.exe'
+const UTF8_PREAMBLE =
+  '[Console]::OutputEncoding = [Text.Encoding]::UTF8; $OutputEncoding = [Text.Encoding]::UTF8;'
 
 function powershell(args: readonly string[], timeoutMs = 10_000): Promise<string> {
   return runCommand(
@@ -46,6 +48,15 @@ function describeCommandError(error: unknown): string {
   }
 
   return error instanceof Error ? error.message : String(error)
+}
+
+/** 写入失败时不要把 base64 变量值从命令参数带回日志。 */
+function describeWriteError(error: unknown): string {
+  if (error instanceof CommandExecutionError && error.stderr.trim() !== '') {
+    return error.stderr.trim()
+  }
+
+  return 'PowerShell 写入失败；请检查用户环境变量权限。'
 }
 
 /** E2E 专用：把用户级环境变量重定向到临时 JSON，避免读写真实 HKCU。 */
@@ -110,9 +121,9 @@ async function writeUserVariable(name: string, value: string | null): Promise<vo
   const valueExpression = value === null ? '$null' : literalExpression(value)
 
   try {
-    await powershell(['-Command', decodeScript(name, valueExpression)])
+    await powershell(['-Command', UTF8_PREAMBLE + '\n' + decodeScript(name, valueExpression)])
   } catch (error) {
-    throw new Error(`写入环境变量失败：${describeCommandError(error)}`, { cause: error })
+    throw new Error(`写入环境变量失败：${describeWriteError(error)}`, { cause: error })
   }
 }
 
@@ -125,7 +136,8 @@ async function readUserVariables(): Promise<Record<string, string>> {
   try {
     const output = await powershell([
       '-Command',
-      "$vars = [Environment]::GetEnvironmentVariables('User'); $vars | ConvertTo-Json -Compress"
+      UTF8_PREAMBLE +
+        "\n$vars = [Environment]::GetEnvironmentVariables('User'); $vars | ConvertTo-Json -Compress"
     ])
     const raw = output.replace(/^\uFEFF/, '').trim()
 

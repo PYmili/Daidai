@@ -52,6 +52,22 @@ describe('software settings', () => {
     }
   })
 
+  it('marks Scoop global installs for elevation in UI resolution', () => {
+    const node = findSoftwareItem('node-lts')
+    if (node === undefined) throw new Error('missing node-lts')
+
+    const resolution = resolveSoftware(
+      node,
+      { provider: 'scoop', version: '', scope: 'global' },
+      'auto'
+    )
+
+    expect(resolution.ok).toBe(true)
+    if (resolution.ok) {
+      expect(resolution.requiresElevation).toBe(true)
+    }
+  })
+
   it('computes effective scope and path previews', () => {
     const node = findSoftwareItem('node-lts')
     if (node === undefined) throw new Error('missing node-lts')

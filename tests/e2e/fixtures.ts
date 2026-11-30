@@ -81,6 +81,11 @@ export const test = base.extend<DaidaiFixtures>({
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
 
+    // 模拟 CI runner 常见的窄桌面窗口，确保测试不依赖侧边栏可见性。
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]?.setSize(1000, 700)
+    })
+
     try {
       await use(window)
     } finally {
