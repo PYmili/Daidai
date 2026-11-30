@@ -2,8 +2,8 @@
 
 > 分支：`feature/real-environment-features`
 > 基线：`main @ 2a0044c`（工作区干净）
-> 状态：开发中
-> 结果：待补
+> 状态：验收中
+> 结果：`docs/reports/2026-11-30-real-features.md` · UI 截图 `docs/reports/assets/2026-11-30-real-features/` · PR #1
 
 ## 1. 目标
 
@@ -13,7 +13,7 @@
 
 ### 本次实现
 
-- 软件目录迁移到 `src/shared`，扩充到约 60 个真实 Scoop/Chocolatey 包映射；移除示例版本、体积、安装状态与假 Daidai 清单。
+- 软件目录迁移到 `src/shared`，扩充到约 78 个真实 Scoop/Chocolatey 包映射；移除示例版本、体积、安装状态与假 Daidai 清单。
 - 真实扫描：系统信息、Scoop/Chocolatey/Daidai 底座状态、`scoop export`、`choco list --local-only`、`installed.json`，以及对未托管软件的可执行文件探测（`where.exe`）。
 - 底座一键安装：Scoop 用户级官方安装脚本；Chocolatey 通过 UAC 提权执行官方 `install.ps1`。
 - 安装队列：用户级直接执行、机器级逐项 UAC；统一进度事件、取消（当前项结束后停止）、结果汇总与运行日志。支持卸载/升级已安装条目。
@@ -128,20 +128,20 @@
 
 ## 6. 验收标准
 
-- [ ] 界面不再出现“示例本机”“示例数据”“安装引擎尚未接入”等演示文案（Daidai 引擎未接入的明确说明除外）。
-- [ ] 软件目录 ≥ 40 项，全部有至少一个真实 Scoop/Chocolatey 包引用；无假 Daidai 清单。
-- [ ] 已安装状态来自真实 `scoop export` / `choco list` / `installed.json` / `where.exe`，并显示真实版本。
-- [ ] 设置页可一键安装 Scoop（无 UAC）与 Chocolatey（有 UAC）；UAC 取消有明确错误且不崩溃。
-- [ ] 安装队列按顺序执行，单项失败不影响后续，进度可见，运行记录可查。
-- [ ] 逐项设置支持 provider、版本、Scoop 用户/全局范围，并显示解析后的安装路径/提权要求。
-- [ ] 镜像源四目标可读取当前值、应用/恢复、写前备份；冲突时拒绝并说明。
-- [ ] 环境变量页可读写用户级变量与 PATH，非法输入被拦截，日志不含变量值。
-- [ ] 配置分享可保存/应用/删除/导入/导出，损坏文件被拒绝。
-- [ ] 运行记录真实持久化、可筛选、可清空。
-- [ ] `pnpm typecheck && pnpm lint && pnpm test && pnpm build && pnpm test:e2e` 通过。
-- [ ] GitHub Actions `check` 与 `e2e` 通过；E2E 产物可下载。
-- [ ] 1440/1024/768/390 与矮视口无横向滚动；弹窗可滚到底。
-- [ ] 未在宿主机执行真实安装/UAC/系统写入；VM 用例更新为待执行。
+- [x] 界面不再出现“示例本机”“示例数据”“安装引擎尚未接入”等演示文案（Daidai 引擎未接入的明确说明除外）。
+- [x] 软件目录 ≥ 40 项，全部有至少一个真实 Scoop/Chocolatey 包引用；无假 Daidai 清单。
+- [x] 已安装状态来自真实 `scoop export` / `choco list` / `installed.json` / `where.exe`，并显示真实版本。
+- [x] 设置页可一键安装 Scoop（无 UAC）与 Chocolatey（有 UAC）；UAC 取消有明确错误且不崩溃。代码/UI 完成，真实 UAC 待 VM。
+- [x] 安装队列按顺序执行，单项失败不影响后续，进度可见，运行记录可查。真实安装待 VM。
+- [x] 逐项设置支持 provider、版本、Scoop 用户/全局范围，并显示解析后的安装路径/提权要求。
+- [x] 镜像源四目标可读取当前值、应用/恢复、写前备份；冲突时拒绝并说明。
+- [x] 环境变量页可读写用户级变量与 PATH，非法输入被拦截，日志不含变量值。真实 HKCU 待 VM。
+- [x] 配置分享可保存/应用/删除/导入/导出，损坏文件被拒绝。
+- [x] 运行记录真实持久化、可筛选、可清空。
+- [x] `pnpm typecheck && pnpm lint && pnpm test && pnpm build && pnpm test:e2e` 通过（21 文件 / 90 单测；E2E 8 通过、截图用例跳过）。
+- [ ] GitHub Actions `check` 与 `e2e` 通过；E2E 产物可下载（第一次 E2E 因 CI 窄窗口假设失败，已修复并重跑）。
+- [x] 1440/1024/768/390 与矮视口无横向滚动；弹窗可滚到底（E2E 1000/390/393×420 + 截图）。
+- [x] 未在宿主机执行真实安装/UAC/系统写入；VM 用例更新为待执行。
 
 ## 7. 风险与已发现问题
 
@@ -158,6 +158,6 @@
 
 ## 8. 跟踪链接
 
-- PR：待创建
-- Issue：待登记
-- 平台门禁：GitHub Actions `check` + `e2e`（push/PR 自动触发）
+- PR：#1 https://github.com/PYmili/Daidai/pull/1
+- Issue：创建 Issue 未获授权；后续项记录在验收报告（Daidai 直装、VM 验收、回滚/重试）
+- 平台门禁：GitHub Actions `check` + `e2e`（push/PR 自动触发）；第一次 E2E 失败已修复并重跑

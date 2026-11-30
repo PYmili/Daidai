@@ -246,6 +246,10 @@ function close(): void {
             正在准备安装…
           </p>
 
+          <p v-if="jobsStore.running" class="mt-3 text-[12px] leading-relaxed text-muted">
+            关闭弹窗不会中断安装；请使用“停止”按钮。
+          </p>
+
           <p
             v-if="jobsStore.cancelRequested && jobsStore.running"
             class="mt-3 text-[12px] leading-relaxed text-warning"

@@ -59,6 +59,24 @@ const PREFERENCE_LABELS: Record<PackageManagerPreference, string> = {
   daidai: 'Daidai'
 }
 
+const runningBootstrapProvider = computed<AutoProviderId | null>(() => {
+  if (!jobsStore.running || jobsStore.action !== 'bootstrap') {
+    return null
+  }
+
+  return jobsStore.latestEvent?.itemName === 'Chocolatey' ? 'chocolatey' : 'scoop'
+})
+
+function reopenBootstrap(): void {
+  const provider = runningBootstrapProvider.value
+  if (provider === null) {
+    return
+  }
+
+  bootstrapProvider.value = provider
+  bootstrapOpen.value = true
+}
+
 const systemRows = computed(() => {
   const system = store.system
   if (system === null) {
@@ -164,6 +182,14 @@ onMounted(() => {
     <p v-if="store.error" class="mt-3 text-[12px] text-negative" role="alert">
       {{ store.error }}
     </p>
+
+    <div
+      v-if="runningBootstrapProvider"
+      class="mt-4 flex flex-wrap items-center gap-3 border-y border-border-soft py-3"
+    >
+      <span class="text-[13px] text-ink">底座安装进行中。</span>
+      <Button variant="outline" size="sm" @click="reopenBootstrap">查看进度</Button>
+    </div>
 
     <section
       class="mt-6 border-y border-border-soft py-5"

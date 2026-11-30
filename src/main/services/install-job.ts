@@ -896,13 +896,15 @@ export async function runBootstrap(
       emit(bootstrapProgressEvent(request.jobId, request.provider, phase, message))
     })
 
+    const installed = result.status?.installed === true
+
     await safeLog(context.daidaiUserDataPath, {
       kind: 'bootstrap',
       title: `安装 ${request.provider === 'scoop' ? 'Scoop' : 'Chocolatey'} 底座`,
-      status: result.script.ok ? 'success' : result.script.cancelled ? 'cancelled' : 'failed',
-      detail: result.script.ok
+      status: installed ? 'success' : result.script.cancelled ? 'cancelled' : 'failed',
+      detail: installed
         ? `${request.provider} 安装完成`
-        : (result.script.error ?? `${request.provider} 安装失败`),
+        : (result.script.error ?? result.status?.error ?? `${request.provider} 安装后检测失败`),
       output: result.script.output,
       jobId: request.jobId
     })

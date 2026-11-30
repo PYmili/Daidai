@@ -45,20 +45,23 @@
 
 - 审查代理：`code-review` skill（high）
 - diff 范围：`main..feature/real-environment-features`
-- 结论：进行中 / 待补
-- 处理：待补
+- 发现：blocker 0 / major 3 / nit 6
+- 处理：
+  - major：PowerShell 5.1 输出编码（中文 PATH/变量值乱码并可能写回破坏）→ 读/写/PATH 刷新前强制 UTF-8；提权结果文件 BOM 导致错误解析 → 去 BOM 并加单测；Scoop 全局安装 UI 未显示提权 → `resolveSoftware` 纳入 scope 并加单测。
+  - nit：未确认安装计为成功 → 改为 failed；日志写入失败影响安装结果 → best-effort safeLog；环境变量写入错误泄露 base64 → 脱敏；目录选择 IPC 异常越过边界 → 返回 Result；底座日志成功条件与检测不一致 → 以 status.installed 为准；PATH 重复 key → index+entry。
+- 复核：同一审查代理复核中 / 待补。
 
 ## 测试与压测
 
 - 类型检查：`pnpm typecheck` → 通过
 - Lint：`pnpm lint` → 通过
 - 格式：`pnpm format:check` → 通过
-- 单元/组件：`pnpm test` → 20 个文件 / 86 个用例通过，0 失败
+- 单元/组件：`pnpm test` → 21 个文件 / 90 个用例通过，0 失败
 - 构建：`pnpm build` → 通过
 - Electron E2E：`pnpm test:e2e` → 8 个通过，1 个截图用例按设计跳过
 - 既有失败基线：改动前全量测试通过；本次无新增失败
 - 压测：未运行（桌面单用户顺序队列，无并发/吞吐目标）；替代证据：安装计划顺序、单项失败隔离、取消状态、命令构造与解析单测
-- GitHub Actions：`check` 通过；`e2e` 运行中（https://github.com/PYmili/Daidai/actions/runs/46387170013）
+- GitHub Actions：第一次 CI #10 `check` 通过、`e2e` 失败（CI runner 窗口较窄，测试假设侧边栏可见）；已改为 hash 导航 + 1000×700 fixture，CI #11 重跑中（https://github.com/PYmili/Daidai/actions/runs/46391059208）
 
 ## 发现的问题
 
@@ -73,7 +76,7 @@
 ## 合并与门禁
 
 - PR：#1 https://github.com/PYmili/Daidai/pull/1
-- 平台门禁：GitHub Actions `check` 通过；`e2e` 运行中
+- 平台门禁：CI #10 `check` 通过、`e2e` 失败；CI #11 重跑中
 - merge commit：待合并
 - 计划/报告状态：验收中
 

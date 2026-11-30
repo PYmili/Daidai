@@ -72,7 +72,14 @@ onMounted(() => {
           <RotateCw class="size-3.5" aria-hidden="true" />
           刷新检测
         </Button>
-        <Button :disabled="!canStart" @click="openInstall">
+        <Button
+          v-if="jobsStore.running && jobsStore.action === 'install'"
+          variant="outline"
+          @click="installOpen = true"
+        >
+          查看安装进度
+        </Button>
+        <Button v-else :disabled="!canStart" @click="openInstall">
           开始安装（{{ store.selectedCount }}）
         </Button>
       </template>
