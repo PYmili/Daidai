@@ -14,11 +14,7 @@ import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { StatusMark } from '@/components/ui/status-mark'
 import type { SoftwareItem } from '@shared/catalog'
-import {
-  isDaidaiPackageRef,
-  type InstallScope,
-  type PackageProviderId
-} from '@shared/package-managers'
+import type { InstallScope, PackageProviderId } from '@shared/package-managers'
 import {
   installPathPreview,
   resolveSoftware,
@@ -115,7 +111,6 @@ const installedProvider = computed(() =>
 
 const scoopRef = computed(() => item.value?.packages.scoop)
 const chocolateyRef = computed(() => item.value?.packages.chocolatey)
-const daidaiRef = computed(() => item.value?.packages.daidai)
 
 const scopeLocked = computed(
   () => resolvedProvider.value === 'chocolatey' || resolvedProvider.value === 'daidai'
@@ -236,14 +231,6 @@ async function uninstall(): Promise<void> {
     actionError.value = jobsStore.error ?? jobsStore.result?.results[0]?.message ?? '卸载失败。'
   }
 }
-
-function daidaiRefLabel(): string {
-  if (daidaiRef.value === undefined || !isDaidaiPackageRef(daidaiRef.value)) {
-    return ''
-  }
-
-  return daidaiRef.value.strategy === 'portable' ? '便携版' : '安装器'
-}
 </script>
 
 <template>
@@ -340,9 +327,6 @@ function daidaiRefLabel(): string {
               >Scoop: {{ scoopRef.bucket ? `${scoopRef.bucket}/` : '' }}{{ scoopRef.id }}</span
             >
             <span v-if="chocolateyRef">Chocolatey: {{ chocolateyRef.id }}</span>
-            <span v-if="daidaiRef"
-              >Daidai: {{ daidaiRef.id }}（{{ daidaiRefLabel() }}，未接入）</span
-            >
           </div>
           <p
             v-if="resolutionError"

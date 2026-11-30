@@ -2,7 +2,7 @@
 
 > 分支：`feature/real-environment-features`
 > 基线：`main @ 2a0044c`（工作区干净）
-> 状态：验收中
+> 状态：验收通过 / 待合并
 > 结果：`docs/reports/2026-11-30-real-features.md` · UI 截图 `docs/reports/assets/2026-11-30-real-features/` · PR #1
 
 ## 1. 目标
@@ -139,7 +139,7 @@
 - [x] 配置分享可保存/应用/删除/导入/导出，损坏文件被拒绝。
 - [x] 运行记录真实持久化、可筛选、可清空。
 - [x] `pnpm typecheck && pnpm lint && pnpm test && pnpm build && pnpm test:e2e` 通过（21 文件 / 90 单测；E2E 8 通过、截图用例跳过）。
-- [ ] GitHub Actions `check` 与 `e2e` 通过；E2E 产物可下载（第一次 E2E 因 CI 窄窗口假设失败，已修复并重跑）。
+- [x] GitHub Actions `check` 与 `e2e` 通过；E2E 产物可下载（CI #12 全部成功；第一次 #10 因 CI 窄窗口假设失败，已修复）。
 - [x] 1440/1024/768/390 与矮视口无横向滚动；弹窗可滚到底（E2E 1000/390/393×420 + 截图）。
 - [x] 未在宿主机执行真实安装/UAC/系统写入；VM 用例更新为待执行。
 
@@ -160,4 +160,4 @@
 
 - PR：#1 https://github.com/PYmili/Daidai/pull/1
 - Issue：创建 Issue 未获授权；后续项记录在验收报告（Daidai 直装、VM 验收、回滚/重试）
-- 平台门禁：GitHub Actions `check` + `e2e`（push/PR 自动触发）；第一次 E2E 失败已修复并重跑
+- 平台门禁：GitHub Actions `check` + `e2e` 通过（CI #12：https://github.com/PYmili/Daidai/actions/runs/46391846409）；第一次 #10 E2E 失败已修复

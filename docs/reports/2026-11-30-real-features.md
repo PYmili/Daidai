@@ -49,7 +49,8 @@
 - 处理：
   - major：PowerShell 5.1 输出编码（中文 PATH/变量值乱码并可能写回破坏）→ 读/写/PATH 刷新前强制 UTF-8；提权结果文件 BOM 导致错误解析 → 去 BOM 并加单测；Scoop 全局安装 UI 未显示提权 → `resolveSoftware` 纳入 scope 并加单测。
   - nit：未确认安装计为成功 → 改为 failed；日志写入失败影响安装结果 → best-effort safeLog；环境变量写入错误泄露 base64 → 脱敏；目录选择 IPC 异常越过边界 → 返回 Result；底座日志成功条件与检测不一致 → 以 status.installed 为准；PATH 重复 key → index+entry。
-- 复核：同一审查代理复核中 / 待补。
+- 复核：同一审查代理复核后无剩余 blocker/major；仅指出 bootstrap 日志成功条件未真正改到，已在后续提交修正为 `status.installed`。
+- 备注：Scoop `scoop export` 的 apps 来自 `scoop-list.ps1`，同时枚举用户级与全局应用，因此 `verifyInstalled` 可以确认全局安装；卸载/升级的 scope 仍通过目录检测。
 
 ## 测试与压测
 
@@ -61,7 +62,7 @@
 - Electron E2E：`pnpm test:e2e` → 8 个通过，1 个截图用例按设计跳过
 - 既有失败基线：改动前全量测试通过；本次无新增失败
 - 压测：未运行（桌面单用户顺序队列，无并发/吞吐目标）；替代证据：安装计划顺序、单项失败隔离、取消状态、命令构造与解析单测
-- GitHub Actions：第一次 CI #10 `check` 通过、`e2e` 失败（CI runner 窗口较窄，测试假设侧边栏可见）；已改为 hash 导航 + 1000×700 fixture，CI #11 重跑中（https://github.com/PYmili/Daidai/actions/runs/46391059208）
+- GitHub Actions：CI #10 `check` 通过、`e2e` 失败（CI runner 窗口较窄，测试假设侧边栏可见）；已改为 hash 导航 + 1000×700 fixture。CI #12（`e26aea8`）全部成功：`check` + Electron E2E + Windows 便携版打包/上传（https://github.com/PYmili/Daidai/actions/runs/46391846409）
 
 ## 发现的问题
 
@@ -76,9 +77,9 @@
 ## 合并与门禁
 
 - PR：#1 https://github.com/PYmili/Daidai/pull/1
-- 平台门禁：CI #10 `check` 通过、`e2e` 失败；CI #11 重跑中
-- merge commit：待合并
-- 计划/报告状态：验收中
+- 平台门禁：CI #12 全部成功（check + Electron E2E + Windows 便携版）
+- merge commit：待合并（等待用户授权）
+- 计划/报告状态：验收通过 / 待合并
 
 ## 未验证 / 限制
 
@@ -94,6 +95,6 @@
 
 ## 验收环境与清理
 
-- 启动的服务：`pnpm dev`（Vite 5173 + Electron）用于 chrome-devtools 调试；结束前停止。
-- 已停止的进程与端口：待收尾复核。
-- 测试数据/账号：E2E 临时目录自动删除；未触碰真实安装/UAC/HKCU 环境变量。
+- 启动的服务：`pnpm dev`（Vite 5173 + Electron）用于 chrome-devtools 调试。
+- 已停止的进程与端口：已停止自己启动的 Electron/Vite；`5173` 无监听，`electron.exe` 无残留；chrome-devtools 页面已关闭。
+- 测试数据/账号：E2E 临时目录自动删除；未触碰真实安装/UAC/HKCU 环境变量；CI 产物仅下载到 `.taste-skill/`（gitignored）。

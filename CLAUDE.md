@@ -34,7 +34,7 @@ Daidai 是面向 Windows 的开发环境一键配置工具：图形化勾选软�
 - `pnpm dev` — 启动渲染器 dev server + Electron；终端会打印浏览器可访问的 URL
 - `pnpm typecheck` — `tsc`（主进程/预加载/共享）+ `vue-tsc`（渲染器）
 - `pnpm lint` / `pnpm format` — ESLint / Prettier（含 Tailwind 类排序）
-- `pnpm test` — Vitest；单个文件用 `pnpm test -- src/shared/package-resolution.spec.ts`
+- `pnpm test` — Vitest；单个文件用 `pnpm vitest run src/shared/package-resolution.spec.ts`
 - `pnpm test:e2e` — 先 `pnpm build`，再用 Playwright 启动 Electron；使用临时 `APPDATA`/`LOCALAPPDATA`/`TEMP`
 - `pnpm build` — 类型检查 + 构建到 `out/`
 - `pnpm build:unpack` / `pnpm build:portable` / `pnpm build:win` — electron-builder 解包目录 / Windows 便携版 / NSIS 安装包

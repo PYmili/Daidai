@@ -176,7 +176,7 @@ Get-Content .\SHA256SUMS.txt
 | VM-07 | 偏好持久化      | 选 Chocolatey，关闭应用，再启动                                      | 设置页仍选中 Chocolatey；环境页仍按 Chocolatey 解析                   | ☐    |
 | VM-08 | 窗口布局        | 1360×860、1080×720、最大化分别检查                                   | 无横向滚动条；文字不重叠；按钮可点击                                  | ☐    |
 | VM-09 | 只读性          | 测试前后执行 `Get-Command scoop,choco -ErrorAction SilentlyContinue` | 状态不变；没有新增 Scoop/Chocolatey 安装目录；没有 UAC 弹窗           | ☐    |
-| VM-10 | 浏览器移动端    | 宿主机 `pnpm dev`，用 Chrome DevTools 设 390 宽                      | 无横向溢出；底部导航可用（这是浏览器预览，不是 Electron 窗口）        | ☐    |
+| VM-10 | 浏览器移动端    | 宿主机 `pnpm dev`，用 Chrome DevTools 设 390 宽（Chrome 可能钳制到约 500） | 无横向溢出；移动导航可用；390 精确布局以 E2E 截图为准（浏览器预览不是 Electron 窗口） | ☐    |
 
 补充检查：
 
@@ -228,7 +228,7 @@ Daidai 版本/提交：
 备注：
 ````
 
-截图命名示例：`docs/reports/assets/2026-11-30/vm/VM-04-forced-scoop.png`。只提交必要的验收截图，不提交安装包、用户数据或凭据。
+截图命名示例：`docs/reports/assets/2026-11-30-real-features/vm/VM-04-forced-scoop.png`。只提交必要的验收截图，不提交安装包、用户数据或凭据。
 
 ## 9. 故障排查
 

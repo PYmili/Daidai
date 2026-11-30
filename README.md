@@ -2,7 +2,7 @@
 
 Windows 开发环境一键配置工具：图形化勾选软件、设置国内下载源、写入基础环境变量与配置文件，并通过配置方案在新机器上复现环境。
 
-> **当前状态（v0.2.0 开发中）**：真实软件目录（约 78 项）、真实扫描、Scoop/Chocolatey 底座一键安装与 UAC、安装/卸载/升级队列、逐项版本/范围设置、镜像源/用户环境变量/配置方案/运行记录、Electron E2E 与 Windows CI。Daidai 内置直装引擎仍未实现；真实安装/UAC 只在 VMware 中验收，CI 与宿主机 E2E 不执行。
+> **当前状态（v0.1.0 开发中）**：真实软件目录（约 78 项）、真实扫描、Scoop/Chocolatey 底座一键安装与 UAC、安装/卸载/升级队列、逐项版本/范围设置、镜像源/用户环境变量/配置方案/运行记录、Electron E2E 与 Windows CI。Daidai 内置直装引擎仍未实现；真实安装/UAC 只在 VMware 中验收，CI 与宿主机 E2E 不执行。
 
 ![Daidai 环境配置界面](docs/reports/assets/2026-11-30-real-features/environment-1440.png)
 
@@ -67,7 +67,7 @@ pnpm dev
 | `pnpm lint`                                                                            | ESLint                                     |
 | `pnpm test`                                                                            | Vitest 全量测试                            |
 | `pnpm test:e2e`                                                                        | 构建后运行 Electron E2E（Playwright）      |
-| `pnpm test -- src/shared/package-resolution.spec.ts`                                   | 运行单个测试文件                           |
+| `pnpm vitest run src/shared/package-resolution.spec.ts`                                | 运行单个测试文件                           |
 | `DAIDAI_CAPTURE_SCREENSHOTS=1 pnpm exec playwright test tests/e2e/screenshots.spec.ts` | 生成验收截图                               |
 | `pnpm format`                                                                          | Prettier 格式化                            |
 | `pnpm build`                                                                           | 类型检查 + electron-vite 构建，输出 `out/` |
