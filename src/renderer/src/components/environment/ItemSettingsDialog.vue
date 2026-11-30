@@ -13,6 +13,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { StatusMark } from '@/components/ui/status-mark'
+import DetectionEvidenceList from './DetectionEvidenceList.vue'
+import { detectionSourceWithProvider, sortDetectionEvidence } from '@shared/detection'
 import type { SoftwareItem } from '@shared/catalog'
 import type { InstallScope, PackageProviderId } from '@shared/package-managers'
 import {
@@ -99,15 +101,28 @@ const installedPrimary = computed(
   () => installed.value.find((entry) => entry.provider !== null) ?? installed.value[0] ?? null
 )
 
-const installedVersion = computed(
-  () => installed.value.find((entry) => entry.version !== null)?.version ?? null
+const installedVersion = computed(() => {
+  const entryVersion = installed.value.find((entry) => entry.version !== null)?.version ?? null
+  if (entryVersion !== null) {
+    return entryVersion
+  }
+
+  return (
+    installed.value.flatMap((entry) => entry.evidence).find((entry) => entry.version !== null)
+      ?.version ?? null
+  )
+})
+
+const installedEvidence = computed(() =>
+  sortDetectionEvidence(installed.value.flatMap((entry) => entry.evidence))
 )
 
-const installedProvider = computed(() =>
-  installedPrimary.value?.provider === null || installedPrimary.value === null
+const installedSourceLabel = computed(() => {
+  const primary = installedEvidence.value[0]
+  return primary === undefined
     ? null
-    : PROVIDER_LABELS[installedPrimary.value.provider]
-)
+    : detectionSourceWithProvider(primary.source, primary.provider)
+})
 
 const scoopRef = computed(() => item.value?.packages.scoop)
 const chocolateyRef = computed(() => item.value?.packages.chocolatey)
@@ -250,11 +265,12 @@ async function uninstall(): Promise<void> {
             <span class="font-mono text-[12px] text-muted">
               {{ installedVersion ?? '版本未知' }}
             </span>
-            <span v-if="installedProvider" class="text-[12px] text-muted">
-              · {{ installedProvider }}
+            <span v-if="installedSourceLabel" class="text-[12px] text-muted">
+              · {{ installedSourceLabel }}
             </span>
-            <span v-else class="text-[12px] text-muted">· 未托管（PATH 探测）</span>
           </div>
+
+          <DetectionEvidenceList :evidence="installedEvidence" :item-name="item.name" />
 
           <div v-if="installedPrimary?.provider" class="mt-2 flex flex-wrap items-center gap-2">
             <Button variant="outline" size="sm" :disabled="actionBusy" @click="upgrade">
@@ -289,7 +305,7 @@ async function uninstall(): Promise<void> {
             v-if="installedPrimary?.provider === null"
             class="mt-2 text-[12px] leading-relaxed text-muted"
           >
-            该软件是通过可执行文件探测到的，未由 Scoop/Chocolatey 管理，无法在应用内卸载或升级。
+            未托管：没有包管理器记录，无法在应用内升级或卸载。
           </p>
           <p
             v-if="actionBusy"
@@ -386,6 +402,7 @@ async function uninstall(): Promise<void> {
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
               <p class="text-[12px] text-muted">解析后的安装信息</p>
+              <p class="mt-0.5 text-[11px] text-muted">安装目标（下次安装/升级）</p>
               <p class="mt-1 font-mono text-[12px] break-all text-ink">{{ pathPreview }}</p>
             </div>
             <Lock

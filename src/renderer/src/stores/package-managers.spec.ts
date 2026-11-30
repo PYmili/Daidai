@@ -37,10 +37,12 @@ function scan(overrides: Partial<EnvironmentScan> = {}): EnvironmentScan {
         itemId: 'git',
         provider: 'scoop',
         version: '2.50.1',
-        source: 'package-manager'
+        source: 'package-manager',
+        evidence: []
       }
     ],
     providerErrors: [],
+    scanWarnings: [],
     checkedAt: '2026-11-30T00:00:00.000Z',
     ...overrides
   }
@@ -82,7 +84,10 @@ describe('usePackageManagersStore', () => {
   })
 
   it('stores a real environment scan and indexes installed software', async () => {
-    const scanMock = vi.fn().mockResolvedValue({ ok: true, data: scan() })
+    const scanMock = vi.fn().mockResolvedValue({
+      ok: true,
+      data: scan({ scanWarnings: ['App Paths 读取失败'] })
+    })
 
     Object.defineProperty(window, 'api', {
       value: { environment: { scan: scanMock } },
@@ -98,6 +103,7 @@ describe('usePackageManagersStore', () => {
     expect(store.isInstalled('git')).toBe(true)
     expect(store.installedFor('git')[0]?.version).toBe('2.50.1')
     expect(store.installedItemCount).toBe(1)
+    expect(store.scanWarnings).toEqual(['App Paths 读取失败'])
     expect(scanMock).toHaveBeenCalledOnce()
   })
 
@@ -116,6 +122,7 @@ describe('usePackageManagersStore', () => {
     await store.refresh()
 
     expect(store.error).toBe('检测失败')
+    expect(store.scanWarnings).toEqual([])
     expect(store.loading).toBe(false)
   })
 })

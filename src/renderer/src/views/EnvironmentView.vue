@@ -128,12 +128,22 @@ onMounted(() => {
       ；可到设置页查看详情。
     </p>
 
+    <p
+      v-if="managerStore.scanWarnings.length > 0"
+      class="mt-3 text-[12px] leading-relaxed break-words text-warning"
+    >
+      系统软件检测未完全成功：
+      <span class="font-mono break-all">{{ managerStore.scanWarnings.join('；') }}</span>
+      ；当前仍使用包管理器与 PATH 结果。
+    </p>
+
     <ReadinessStrip
       class="mt-6"
       :installed-count="store.installedCount"
       :total-count="SOFTWARE_CATALOG.length"
       :selected-count="store.selectedCount"
       :elevation-count="store.elevationCount"
+      :unmanaged-count="store.unmanagedCount"
     />
 
     <div class="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_344px]">

@@ -88,6 +88,19 @@ export function isPackageProviderId(value: unknown): value is PackageProviderId 
   return value === 'scoop' || value === 'chocolatey' || value === 'daidai'
 }
 
+export function packageProviderLabel(provider: PackageProviderId | null): string {
+  switch (provider) {
+    case 'scoop':
+      return 'Scoop'
+    case 'chocolatey':
+      return 'Chocolatey'
+    case 'daidai':
+      return 'Daidai'
+    default:
+      return '包管理器'
+  }
+}
+
 export function isAutoProviderId(value: unknown): value is AutoProviderId {
   return value === 'scoop' || value === 'chocolatey'
 }

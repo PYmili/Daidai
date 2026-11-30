@@ -29,6 +29,7 @@ export const usePackageManagersStore = defineStore('package-managers', () => {
   const providers = ref<ProviderStatus[]>([])
   const installed = ref<InstalledSoftware[]>([])
   const providerErrors = ref<ProviderScanError[]>([])
+  const scanWarnings = ref<string[]>([])
   const checkedAt = ref<string | null>(null)
   const loading = ref(false)
   const error = ref<string | null>(null)
@@ -94,6 +95,7 @@ export const usePackageManagersStore = defineStore('package-managers', () => {
         providers.value = []
         installed.value = []
         providerErrors.value = []
+        scanWarnings.value = []
         checkedAt.value = null
         return
       }
@@ -103,6 +105,7 @@ export const usePackageManagersStore = defineStore('package-managers', () => {
 
       if (!result.ok) {
         error.value = result.error.message
+        scanWarnings.value = []
         return
       }
 
@@ -111,10 +114,12 @@ export const usePackageManagersStore = defineStore('package-managers', () => {
       providers.value = [...scan.providers]
       installed.value = [...scan.installed]
       providerErrors.value = [...scan.providerErrors]
+      scanWarnings.value = [...scan.scanWarnings]
       checkedAt.value = scan.checkedAt
       hasDetected.value = true
     } catch (cause) {
       error.value = cause instanceof Error ? cause.message : '环境检测失败。'
+      scanWarnings.value = []
     } finally {
       loading.value = false
     }
@@ -126,6 +131,7 @@ export const usePackageManagersStore = defineStore('package-managers', () => {
     providers,
     installed,
     providerErrors,
+    scanWarnings,
     checkedAt,
     loading,
     error,

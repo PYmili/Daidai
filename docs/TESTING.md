@@ -48,10 +48,11 @@ pnpm test:e2e
 - 把 `APPDATA`、`LOCALAPPDATA`、`USERPROFILE`、`HOME`、`TEMP`、`TMP` 重定向到 `%TEMP%\daidai-e2e-*`。
 - 通过 `DAIDAI_USER_DATA_DIR` 让主进程在 ready 前 `app.setPath('userData'/'sessionData')`，并配合 `--user-data-dir`，确保 localStorage/缓存/配置方案/运行日志都不污染真实 `%APPDATA%`。
 - 通过 `DAIDAI_E2E_ENV_FILE` 把用户级环境变量读写重定向到临时 JSON，避免读写真实 `HKCU\Environment`。
+- 通过 `DAIDAI_E2E_DETECTION_FILE` 把 Windows 卸载注册表/App Paths/开始菜单检测重定向到临时 JSON，默认空清单，避免读取真实注册表/开始菜单；同时设置 `DAIDAI_E2E_SKIP_EXECUTABLE_PROBE=1` 跳过 `where.exe`、`DAIDAI_E2E_SKIP_PACKAGE_MANAGER_LISTS=1` 跳过 Scoop/Chocolatey/Daidai 包列表、`DAIDAI_E2E_SKIP_KNOWN_PATHS=1` 跳过 Program Files 等真实安装目录，保证夹具结果确定。
 - 设置 `DAIDAI_ALLOW_NARROW_WINDOW=1`，允许在 E2E 中把窗口缩到 390 宽验证响应式布局；生产窗口仍保持 1080 最小宽度。
 - 删除可能由 CI 注入的 `ELECTRON_RUN_AS_NODE`，避免 Electron 以纯 Node 模式启动。
 - 使用 `--disable-gpu`，减少 Windows CI/虚拟机上的 GPU 启动问题。
-- 只点击 UI；应用内部的扫描仍会执行只读命令（`where.exe`、`scoop --version`、`choco --version`）。
+- 只点击 UI；应用内部的扫描仍会执行只读命令（`scoop --version`、`choco --version`），启用检测夹具时跳过 `where.exe` 与包管理器已安装列表。
 - 不执行安装、卸载、升级或 UAC；镜像源 E2E 只写入临时 `USERPROFILE`/`APPDATA`。
 
 失败时：
@@ -70,6 +71,7 @@ HTML 报告在 `playwright-report/`，失败截图和测试产物在 `test-resul
 | 选择与安装确认 | 搜索 Zig、勾选、`开始安装（1）`、确认弹窗列出底座/版本/路径        |
 | 逐项设置校验   | 非法版本被拦截、保存禁用；合法版本可保存；弹窗关闭                 |
 | 设置页底座状态 | Daidai 只读；Scoop/Chocolatey 状态；偏好自动                       |
+| 多来源检测     | GUI 软件未在 PATH，但卸载注册表/App Paths/开始菜单命中时显示已安装 |
 | 镜像源写入     | Node `.npmrc` 写入 npmmirror、读取当前值、恢复官方源（临时目录）   |
 | 环境变量与日志 | 新增/删除临时变量、PATH 区可见、运行记录出现对应条目               |
 | 配置方案       | 保存当前选择、应用方案、删除方案                                   |
@@ -83,7 +85,7 @@ HTML 报告在 `playwright-report/`，失败截图和测试产物在 `test-resul
 DAIDAI_CAPTURE_SCREENSHOTS=1 pnpm exec playwright test tests/e2e/screenshots.spec.ts
 ```
 
-截图写入 `docs/reports/assets/2026-11-30-real-features/`，覆盖 1440、390 与 393×420。该用例在 CI 中默认跳过。
+截图写入 `docs/reports/assets/2026-11-30-real-features/`，覆盖 1440、390 与 393×420。已安装检测增强的截图写入 `docs/reports/assets/2026-11-30-installed-software-detection/`，展示状态 / 来源列与“检测依据”。这些用例在 CI 中默认跳过。
 
 ### 3.4 添加 E2E 用例
 
@@ -91,6 +93,7 @@ DAIDAI_CAPTURE_SCREENSHOTS=1 pnpm exec playwright test tests/e2e/screenshots.spe
 - 每个测试独立启动 Electron，使用独立临时 profile；不要共享应用实例。
 - 优先使用角色和可访问名称定位；确需稳定定位时用 `data-testid`，不要依赖 CSS 层级。
 - 不要写 `waitForTimeout`；使用 Playwright 自动等待、`requestAnimationFrame` 等待布局或 `expect.poll`。
+- 检测夹具用 `test.use({ detection: ... })` 注入；所有路径必须以 `__E2E_ROOT__` 开头，fixture 会替换为本次临时目录并创建目录/空文件，测试结束后随临时目录删除。默认空清单，不要用真实注册表/开始菜单做断言。
 - 不要执行真实安装/UAC；镜像源与环境变量写入只允许落在临时目录/临时 JSON。
 - 新增 E2E 依赖时同步更新 `pnpm-lock.yaml`，CI 使用 `--frozen-lockfile`。
 

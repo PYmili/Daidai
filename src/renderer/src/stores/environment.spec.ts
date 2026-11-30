@@ -12,9 +12,14 @@ function seedInstalled(ids: readonly string[]): void {
     itemId,
     provider: 'scoop',
     version: '1.0.0',
-    source: 'package-manager'
+    source: 'package-manager',
+    evidence: []
   }))
   manager.installed = installed
+}
+
+function seedEntries(entries: InstalledSoftware[]): void {
+  usePackageManagersStore().installed = entries
 }
 
 describe('useEnvironmentStore', () => {
@@ -39,7 +44,61 @@ describe('useEnvironmentStore', () => {
     seedInstalled(['git', 'node-lts'])
 
     expect(store.installedCount).toBe(2)
+    expect(store.unmanagedCount).toBe(0)
     expect(store.missingCount).toBe(SOFTWARE_CATALOG.length - 2)
+  })
+
+  it('counts installed items without package manager records as unmanaged', () => {
+    seedEntries([
+      {
+        itemId: 'git',
+        provider: 'scoop',
+        version: '2.50.1',
+        source: 'package-manager',
+        evidence: []
+      },
+      {
+        itemId: 'vlc',
+        provider: null,
+        version: null,
+        source: 'uninstall-registry',
+        evidence: []
+      },
+      {
+        itemId: 'vlc',
+        provider: null,
+        version: null,
+        source: 'app-paths',
+        evidence: []
+      }
+    ])
+    const store = useEnvironmentStore()
+
+    expect(store.installedCount).toBe(2)
+    expect(store.unmanagedCount).toBe(1)
+  })
+
+  it('treats an item with package manager and Windows evidence as managed', () => {
+    seedEntries([
+      {
+        itemId: 'git',
+        provider: 'scoop',
+        version: '2.50.1',
+        source: 'package-manager',
+        evidence: []
+      },
+      {
+        itemId: 'git',
+        provider: null,
+        version: '2.50.1',
+        source: 'uninstall-registry',
+        evidence: []
+      }
+    ])
+    const store = useEnvironmentStore()
+
+    expect(store.installedCount).toBe(1)
+    expect(store.unmanagedCount).toBe(0)
   })
 
   it('toggles missing items and computes elevation', () => {

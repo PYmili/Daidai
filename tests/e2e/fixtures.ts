@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import {
   _electron as electron,
   expect,
@@ -9,12 +9,40 @@ import {
   type Page
 } from '@playwright/test'
 
+interface DetectionUninstallFixture {
+  displayName: string
+  displayVersion?: string | null
+  publisher?: string | null
+  installLocation?: string | null
+  displayIcon?: string | null
+}
+
+interface DetectionAppPathFixture {
+  executableName: string
+  path: string
+}
+
+interface DetectionStartMenuFixture {
+  name: string
+  target: string
+}
+
+export interface DetectionFixture {
+  uninstall?: readonly DetectionUninstallFixture[]
+  appPaths?: readonly DetectionAppPathFixture[]
+  startMenu?: readonly DetectionStartMenuFixture[]
+}
+
 interface DaidaiFixtures {
+  detection: DetectionFixture
+  realScan: boolean
   app: ElectronApplication
   window: Page
 }
 
-function isolatedEnv(root: string): Record<string, string> {
+const E2E_ROOT_PREFIX = '__E2E_ROOT__'
+
+function isolatedEnv(root: string, realScan: boolean): Record<string, string> {
   const env: Record<string, string> = {}
 
   for (const [key, value] of Object.entries(process.env)) {
@@ -30,6 +58,19 @@ function isolatedEnv(root: string): Record<string, string> {
   env.DAIDAI_USER_DATA_DIR = join(root, 'UserData')
   env.DAIDAI_E2E_ENV_FILE = join(root, 'UserData', 'e2e-env.json')
   env.DAIDAI_ALLOW_NARROW_WINDOW = '1'
+
+  if (realScan) {
+    // 仅截图验收使用真实只读扫描；路径/用户目录仍被重定向到临时目录。
+    delete env.DAIDAI_E2E_DETECTION_FILE
+    delete env.DAIDAI_E2E_SKIP_EXECUTABLE_PROBE
+    delete env.DAIDAI_E2E_SKIP_PACKAGE_MANAGER_LISTS
+    delete env.DAIDAI_E2E_SKIP_KNOWN_PATHS
+  } else {
+    env.DAIDAI_E2E_DETECTION_FILE = join(root, 'UserData', 'e2e-detection.json')
+    env.DAIDAI_E2E_SKIP_EXECUTABLE_PROBE = '1'
+    env.DAIDAI_E2E_SKIP_PACKAGE_MANAGER_LISTS = '1'
+    env.DAIDAI_E2E_SKIP_KNOWN_PATHS = '1'
+  }
   env.TEMP = join(root, 'Temp')
   env.TMP = join(root, 'Temp')
 
@@ -39,10 +80,107 @@ function isolatedEnv(root: string): Record<string, string> {
   return env
 }
 
+/** 夹具路径必须声明在临时根目录下，避免测试触碰真实用户目录。 */
+function resolveFixturePath(value: string, root: string): string {
+  if (!value.startsWith(E2E_ROOT_PREFIX)) {
+    throw new Error(`检测夹具路径必须以 ${E2E_ROOT_PREFIX} 开头：${value}`)
+  }
+
+  const resolvedRoot = resolve(root)
+  const target = resolve(resolvedRoot, value.slice(E2E_ROOT_PREFIX.length).replace(/^[\\/]+/, ''))
+
+  if (target !== resolvedRoot && !target.startsWith(`${resolvedRoot}${sep}`)) {
+    throw new Error(`检测夹具路径越出临时目录：${value}`)
+  }
+
+  return target
+}
+
+async function materializeDirectory(value: string, root: string): Promise<string> {
+  const target = resolveFixturePath(value, root)
+  await mkdir(target, { recursive: true })
+  return target
+}
+
+async function materializeFile(value: string, root: string): Promise<string> {
+  const target = resolveFixturePath(value, root)
+  await mkdir(dirname(target), { recursive: true })
+  await writeFile(target, '')
+  return target
+}
+
+interface ResolvedUninstallFixture {
+  displayName: string
+  displayVersion: string | null
+  publisher: string | null
+  installLocation: string | null
+  displayIcon: string | null
+}
+
+interface ResolvedAppPathFixture {
+  executableName: string
+  path: string
+}
+
+interface ResolvedStartMenuFixture {
+  name: string
+  target: string
+}
+
+/**
+ * 把带 `__E2E_ROOT__` 前缀的夹具写成主进程可读取的 JSON，并创建对应目录/空文件，
+ * 让 `detectWindowsSoftware` 的存在性校验成立。默认写出空清单。
+ */
+async function writeDetectionFixture(
+  file: string,
+  detection: DetectionFixture,
+  root: string
+): Promise<void> {
+  const uninstall: ResolvedUninstallFixture[] = []
+
+  for (const entry of detection.uninstall ?? []) {
+    uninstall.push({
+      displayName: entry.displayName,
+      displayVersion: entry.displayVersion ?? null,
+      publisher: entry.publisher ?? null,
+      installLocation:
+        entry.installLocation === undefined || entry.installLocation === null
+          ? null
+          : await materializeDirectory(entry.installLocation, root),
+      displayIcon:
+        entry.displayIcon === undefined || entry.displayIcon === null
+          ? null
+          : await materializeFile(entry.displayIcon, root)
+    })
+  }
+
+  const appPaths: ResolvedAppPathFixture[] = []
+
+  for (const entry of detection.appPaths ?? []) {
+    appPaths.push({
+      executableName: entry.executableName,
+      path: await materializeFile(entry.path, root)
+    })
+  }
+
+  const startMenu: ResolvedStartMenuFixture[] = []
+
+  for (const entry of detection.startMenu ?? []) {
+    startMenu.push({
+      name: entry.name,
+      target: await materializeFile(entry.target, root)
+    })
+  }
+
+  await writeFile(file, `${JSON.stringify({ uninstall, appPaths, startMenu }, null, 2)}\n`, 'utf8')
+}
+
 export const test = base.extend<DaidaiFixtures>({
-  // Playwright 要求 fixture 首参使用对象解构；该 fixture 不依赖其他 fixture。
-  // eslint-disable-next-line no-empty-pattern
-  app: async ({}, use) => {
+  // 默认空清单：E2E 永不读取真实注册表/开始菜单；按 describe 用 test.use 覆盖。
+  detection: [{}, { option: true }],
+  // 默认确定性扫描；只有截图验收显式设置 realScan 才读取真实系统。
+  realScan: [false, { option: true }],
+  app: async ({ detection, realScan }, use) => {
     const root = await mkdtemp(join(tmpdir(), 'daidai-e2e-'))
     const appData = join(root, 'AppData', 'Roaming')
     const localAppData = join(root, 'AppData', 'Local')
@@ -62,9 +200,13 @@ export const test = base.extend<DaidaiFixtures>({
     let electronApp: ElectronApplication | undefined
 
     try {
+      if (!realScan) {
+        await writeDetectionFixture(join(userData, 'e2e-detection.json'), detection, root)
+      }
+
       electronApp = await electron.launch({
         args: ['--disable-gpu', `--user-data-dir=${userData}`, resolve(process.cwd())],
-        env: isolatedEnv(root),
+        env: isolatedEnv(root, realScan),
         timeout: 60_000
       })
       await use(electronApp)
