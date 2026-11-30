@@ -352,7 +352,14 @@ test.describe('已安装软件多来源检测', () => {
     )
 
     expect(
-      await window.evaluate(() => document.documentElement.scrollWidth > globalThis.innerWidth)
+      await window.evaluate(() => {
+        const main = document.querySelector('main')
+        return (
+          main !== null &&
+          (main.scrollWidth > main.clientWidth + 1 ||
+            document.documentElement.scrollWidth > document.documentElement.clientWidth + 1)
+        )
+      })
     ).toBe(false)
     await expect(window.getByTestId('software-postman')).toBeVisible()
   })

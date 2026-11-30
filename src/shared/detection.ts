@@ -6,7 +6,8 @@ import { packageProviderLabel, type PackageProviderId } from './package-managers
  * 单个软件目录项的检测规则。
  *
  * 规则只描述“如何从系统只读信息里找到它”，不包含安装命令或用户输入。
- * 未列出的条目会使用 `item.name` + `item.probe` 的保守回退。
+ * 未列出的条目只保留 probe/executable 匹配，不按 `item.name` 做卸载项/快捷方式名称回退，
+ * 避免 DB Browser for SQLite、Git Extensions 等同类工具被共享 token 误判。
  */
 export interface DetectionRule {
   /** 可执行文件名（含扩展名），用于 App Paths、开始菜单目标与已知路径关联。 */
@@ -133,7 +134,8 @@ const DETECTION_RULE_BY_ITEM: Readonly<Record<string, DetectionRule>> = {
       'mongodb compass',
       'mongodb shell',
       'mongodb tools',
-      'mongodb database tools'
+      'mongodb database tools',
+      'mongodb atlas'
     ],
     publishers: ['mongodb'],
     // 只按 mongod/mongosh 目标识别，避免 MongoDB Compass 快捷方式误命中。
@@ -142,8 +144,22 @@ const DETECTION_RULE_BY_ITEM: Readonly<Record<string, DetectionRule>> = {
   postgresql: {
     executables: ['psql.exe'],
     uninstallNames: ['postgresql'],
+    uninstallExcludes: [
+      'postgresql odbc',
+      'postgresql unicode',
+      'postgresql ansi',
+      'postgresql jdbc',
+      'psqlodbc'
+    ],
     publishers: ['postgresql'],
     shortcutNames: ['sql shell', 'postgresql']
+  },
+  redis: {
+    executables: ['redis-server.exe', 'redis-cli.exe'],
+    // 常见 Redis-x64 MSI 的 DisplayName 就是 Redis，且默认不写 PATH。
+    uninstallNames: ['redis'],
+    uninstallExcludes: ['redis insight', 'redisinsight', 'redis desktop manager'],
+    knownPaths: [WINDOWS_APPS`%ProgramFiles%\Redis\redis-server.exe`]
   },
   dbeaver: {
     executables: ['dbeaver.exe'],

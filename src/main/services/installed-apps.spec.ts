@@ -344,6 +344,21 @@ describe('detectWindowsSoftware', () => {
     ).not.toContain('everything')
   })
 
+  it('detects Redis MSI and ignores RedisInsight', () => {
+    const location = 'C:\\Program Files\\Redis'
+    const results = detect(
+      inventory({
+        uninstall: [
+          uninstallEntry('Redis', 'Redis', location),
+          uninstallEntry('Redis Insight', 'Redis', location)
+        ]
+      }),
+      [location]
+    )
+
+    expect(itemIds(results)).toEqual(['redis'])
+  })
+
   it('does not match sibling tools for generic names', () => {
     const location = 'C:\\Apps\\Sibling'
     const results = detect(

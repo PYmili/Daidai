@@ -45,22 +45,23 @@
 - 发现与处理：
   - Major：MongoDB 官方 DisplayName（`MongoDB 4.2.8 2008R2Plus SSL (64 bit)`）不匹配 → 改为 `mongodb` 别名并排除 Compass/Shell/Tools，补真实 DisplayName 正例。
   - Major：未配置条目的 `item.name` 回退导致 DB Browser for SQLite / Git Extensions / JDK Mission Control 误报 → 取消未配置名称回退；为 Python/PHP/Ruby/Deno/Bun 补显式名称，Git/JDK 增加排除项，SQLite 不再按名称匹配。
+  - Major：取消未配置名称回退后 Redis MSI（默认不写 PATH）漏检 → 增加 `redis` 显式规则（`uninstallNames: ['redis']`、排除 RedisInsight、`%ProgramFiles%\Redis\redis-server.exe`）与正/负例。
   - Major：E2E 默认空夹具仍读取真实 `Program Files` knownPaths → 增加 `DAIDAI_E2E_SKIP_KNOWN_PATHS=1`，夹具模式跳过 knownPaths；新增 E2E 390 宽多来源行无横向滚动断言。
   - Minor：未托管复选框 tooltip 与弹窗矛盾 → 区分托管/未托管文案；StatusMark 截断根节点加宽约束；证据按 `source+provider` 分组并显示“另有 N 条记录”；Node 快捷方式名称通道关闭；ReadinessStrip 次级行移入 `<dd>`；.NET SDK 补充 `%LOCALAPPDATA%\Microsoft\dotnet\sdk`。
   - 记录但不阻塞：E2E 环境变量在打包生产中也会被读取（本地环境变量，非安全边界）；极端大清单的同步匹配仍有优化空间；PowerShell 脚本本体靠宿主机只读验证，未纳入 CI。
-- 复核：修复后由同一审查代理复核
+- 复核：渲染器审查代理确认无剩余 blocker/major；主进程审查代理在两轮复核后仅剩 Redis MSI 漏检，已补规则与正/负例，等待最终复核。
 
 ## 测试与压测
 
 - 类型检查：`pnpm typecheck` → 通过
 - Lint：`pnpm lint` → 通过
 - 格式：`pnpm format:check` → 通过
-- 单元/组件：`pnpm test` → 26 个文件 / 154 个用例通过
+- 单元/组件：`pnpm test` → 26 个文件 / 156 个用例通过
 - 构建：`pnpm build`（由 `pnpm test:e2e` 触发）→ 通过
 - Electron E2E：`pnpm test:e2e` → 13 passed、2 skipped（截图为可选用例）
 - 验收截图：`DAIDAI_CAPTURE_SCREENSHOTS=1 pnpm exec playwright test tests/e2e/screenshots.spec.ts` → 2 passed
 - 真实脚本只读验证：宿主机 `readWindowsInventory()` 返回 `error: null`，卸载表/App Paths/开始菜单条目均非空
-- 既有失败基线：`main` 历史记录为 21 文件 / 90 用例通过；本分支新增测试后 26 文件 / 154 用例全部通过，无既有失败
+- 既有失败基线：`main` 历史记录为 21 文件 / 90 用例通过；本分支新增测试后 26 文件 / 156 用例全部通过，无既有失败
 - 压测：未运行（桌面单用户只读扫描，无并发/吞吐目标）；替代证据：PowerShell 单次查询、`mapLimit` 并发上限、证据条数上限与失败降级单测
 - GitHub Actions：CI #19（d54bd55）`check` 通过、`e2e` 进行中；最新 d747e26 触发后续 CI，结果在合并前补充
 

@@ -102,6 +102,21 @@ describe('detection name matching', () => {
     expect(matchesDetectedName('MongoDB Shell', rule.uninstallNames, rule.uninstallExcludes)).toBe(
       false
     )
+    expect(
+      matchesDetectedName('MongoDB Atlas CLI', rule.uninstallNames, rule.uninstallExcludes)
+    ).toBe(false)
+  })
+
+  it('matches Redis MSI and excludes RedisInsight', () => {
+    const rule = ruleFor('redis')
+
+    expect(matchesDetectedName('Redis', rule.uninstallNames, rule.uninstallExcludes)).toBe(true)
+    expect(matchesDetectedName('Redis Insight', rule.uninstallNames, rule.uninstallExcludes)).toBe(
+      false
+    )
+    expect(matchesDetectedName('RedisInsight', rule.uninstallNames, rule.uninstallExcludes)).toBe(
+      false
+    )
   })
 
   it('does not match sibling tools with shared name tokens', () => {
@@ -124,6 +139,13 @@ describe('detection name matching', () => {
         'JDK Mission Control',
         ruleFor('java').uninstallNames,
         ruleFor('java').uninstallExcludes
+      )
+    ).toBe(false)
+    expect(
+      matchesDetectedName(
+        'PostgreSQL Unicode(x64)',
+        ruleFor('postgresql').uninstallNames,
+        ruleFor('postgresql').uninstallExcludes
       )
     ).toBe(false)
   })

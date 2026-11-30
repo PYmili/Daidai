@@ -77,7 +77,7 @@ export interface EnvironmentScan {
   - `publishers`: 短名/通用名必须匹配的发行商；空数组表示不强制。
   - `shortcutNames`: 开始菜单快捷方式名别名；缺省用 `item.name`。
   - `knownPaths`: 环境变量展开后的精确文件路径。
-  - 未列出的条目使用 `item.name` + `item.probe` 的保守回退；Node LTS/Current 显式不匹配注册表，PATH 探测按 probe 去重，避免同源双点亮。
+  - 未列出的条目只保留 `item.probe`/可执行文件匹配，不按 `item.name` 做卸载项/快捷方式名称回退；Node LTS/Current 显式不匹配注册表，PATH 探测按 probe 去重，避免同源双点亮。
 - 规范化：NFKD、去重音、小写、Unicode 字母/数字保留、其余替换为空格、压缩空白。匹配使用“完整 token 序列”（等于或前后有边界），禁止任意子串；排除项优先；短名要求发行商。
 - 证据必须可验证：App Paths 目标文件存在；开始菜单目标文件存在且不是卸载/更新器；卸载注册表条目至少 `InstallLocation` 或 `DisplayIcon` 指向存在的本地路径；已知路径存在。否则不把该条证据计为已安装。
 - 优先级：`package-manager` > `uninstall-registry` > `app-paths` > `executable` > `start-menu` > `known-path`。同一 item 可有多条证据，弹窗展示；主进程每条上限 6 条，防止异常机器返回过大 payload。
