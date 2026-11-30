@@ -8,6 +8,7 @@ test.skip(!enabled, 'set DAIDAI_CAPTURE_SCREENSHOTS=1 to capture acceptance scre
 
 test('capture real-data acceptance screenshots', async ({ app, window: page }) => {
   const outDir = resolve('docs/reports/assets/2026-11-30-real-features')
+  let redactHostname = ''
   await mkdir(outDir, { recursive: true })
 
   const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
@@ -53,11 +54,42 @@ test('capture real-data acceptance screenshots', async ({ app, window: page }) =
     )
   }
 
+  async function redact(): Promise<void> {
+    if (redactHostname === '') {
+      return
+    }
+
+    await page.evaluate((hostname: string) => {
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+      const nodes: Text[] = []
+
+      while (walker.nextNode()) {
+        const node = walker.currentNode
+        if (
+          node.nodeType === Node.TEXT_NODE &&
+          ((node.nodeValue ?? '').includes('C:\\Users\\') ||
+            (node.nodeValue ?? '').includes(hostname))
+        ) {
+          nodes.push(node as Text)
+        }
+      }
+
+      for (const node of nodes) {
+        let value = node.nodeValue ?? ''
+        value = value.replace(/C:\\Users\\[^\\\s]+/g, 'C:\\Users\\<user>')
+        value = value.split(hostname).join('DAIDAI-DEV')
+        node.nodeValue = value
+      }
+    }, redactHostname)
+  }
+
   async function shot(name: string): Promise<void> {
+    await redact()
     await page.screenshot({ path: join(outDir, `${name}.png`) })
   }
 
   await expect(page.getByText(/项可配置/)).toBeVisible({ timeout: 30_000 })
+  redactHostname = (await page.getByText(/项可配置/).textContent())?.split(' · ')[0] ?? ''
   await size(1440, 900)
   await hash('#/')
   await shot('environment-1440')

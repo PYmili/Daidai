@@ -40,6 +40,7 @@
 - 表单控件补齐 `name`/`id`/`aria-label`；图标按钮有 `aria-label`；弹窗使用 Reka UI Dialog；错误用 `role="alert"`，保存反馈用 `aria-live`。
 - 浏览器预览缺主进程 API 时显示明确说明，不伪造数据；偏好为历史 Daidai 时显示“去设置页切换”。
 - `design-taste-frontend` 的 HTML inspector 不适用于 Electron 窗口；用 chrome-devtools MCP + Playwright 截图替代，作为 app-screen 例外记录。
+- 截图中的主机名与用户目录已脱敏：主机名显示为 `DAIDAI-DEV`，路径显示为 `C:/Users/<user>`；其余为真实扫描/测试数据。
 
 ## 独立审查
 
@@ -62,7 +63,7 @@
 - Electron E2E：`pnpm test:e2e` → 8 个通过，1 个截图用例按设计跳过
 - 既有失败基线：改动前全量测试通过；本次无新增失败
 - 压测：未运行（桌面单用户顺序队列，无并发/吞吐目标）；替代证据：安装计划顺序、单项失败隔离、取消状态、命令构造与解析单测
-- GitHub Actions：CI #10 `check` 通过、`e2e` 失败（CI runner 窗口较窄，测试假设侧边栏可见）；已改为 hash 导航 + 1000×700 fixture。CI #12（`e26aea8`）全部成功：`check` + Electron E2E + Windows 便携版打包/上传（https://github.com/PYmili/Daidai/actions/runs/46391846409）
+- GitHub Actions：CI #10 `check` 通过、`e2e` 失败（CI runner 窗口较窄，测试假设侧边栏可见）；已改为 hash 导航 + 1000×700 fixture。CI #12（`e26aea8`）与 CI #13（`ea15a14`）全部成功：`check` + Electron E2E + Windows 便携版打包/上传（#12：https://github.com/PYmili/Daidai/actions/runs/46391846409；#13：https://github.com/PYmili/Daidai/actions/runs/46392938619）
 
 ## 发现的问题
 
@@ -77,7 +78,7 @@
 ## 合并与门禁
 
 - PR：#1 https://github.com/PYmili/Daidai/pull/1
-- 平台门禁：CI #12 全部成功（check + Electron E2E + Windows 便携版）
+- 平台门禁：CI #12/#13 全部成功（check + Electron E2E + Windows 便携版）
 - merge commit：待合并（等待用户授权）
 - 计划/报告状态：验收通过 / 待合并
 
