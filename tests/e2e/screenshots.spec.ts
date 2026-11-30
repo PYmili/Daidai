@@ -1,12 +1,14 @@
 import { mkdir, writeFile } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { expect, test } from './fixtures'
 
 const enabled = process.env.DAIDAI_CAPTURE_SCREENSHOTS === '1'
 
 test.skip(!enabled, 'set DAIDAI_CAPTURE_SCREENSHOTS=1 to capture acceptance screenshots')
+test.use({ realScan: true })
 
 test('capture real-data acceptance screenshots', async ({ app, window: page }) => {
+  test.setTimeout(180_000)
   const outDir = resolve('docs/reports/assets/2026-11-30-real-features')
   let redactHostname = ''
   await mkdir(outDir, { recursive: true })
@@ -159,4 +161,130 @@ test('capture real-data acceptance screenshots', async ({ app, window: page }) =
   await page.getByRole('button', { name: '设置 Zig' }).click()
   await shot('item-settings-393x420')
   await page.getByRole('dialog').getByRole('button', { name: '取消', exact: true }).click()
+})
+
+test.describe('已安装软件检测验收截图', () => {
+  test.use({
+    realScan: false,
+    detection: {
+      uninstall: [
+        {
+          displayName: 'Postman',
+          displayVersion: '11.0.0',
+          publisher: 'Postman, Inc.',
+          installLocation: '__E2E_ROOT__\\Fake\\Postman'
+        }
+      ],
+      appPaths: [{ executableName: 'Cursor.exe', path: '__E2E_ROOT__\\Fake\\Cursor\\Cursor.exe' }],
+      startMenu: [
+        {
+          name: 'MySQL 8.0 Command Line Client',
+          target: '__E2E_ROOT__\\Fake\\MySQL\\mysql.exe'
+        }
+      ]
+    }
+  })
+
+  test('capture installed software detection screenshots', async ({ app, window: page }) => {
+    const outDir = resolve('docs/reports/assets/2026-11-30-installed-software-detection')
+    await mkdir(outDir, { recursive: true })
+
+    const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
+    const root = dirname(userData)
+    let redactHostname = ''
+
+    async function settle(): Promise<void> {
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolveFrame) => {
+            requestAnimationFrame(() => requestAnimationFrame(() => resolveFrame()))
+          })
+      )
+    }
+
+    async function size(width: number, height: number): Promise<void> {
+      await app.evaluate(
+        ({ BrowserWindow }, target) => {
+          BrowserWindow.getAllWindows()[0]?.setSize(target.width, target.height)
+        },
+        { width, height }
+      )
+      await settle()
+    }
+
+    async function hash(route: string): Promise<void> {
+      await page.evaluate((target: string) => {
+        window.location.hash = target
+      }, route)
+      await settle()
+    }
+
+    async function redact(): Promise<void> {
+      if (redactHostname === '') {
+        return
+      }
+
+      await page.evaluate(
+        ({ hostname, tempRoot }: { hostname: string; tempRoot: string }) => {
+          const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+          const nodes: Text[] = []
+
+          while (walker.nextNode()) {
+            const node = walker.currentNode
+            if (node.nodeType !== Node.TEXT_NODE) {
+              continue
+            }
+
+            const value = node.nodeValue ?? ''
+            if (
+              value.includes(tempRoot) ||
+              value.includes('C:\\Users\\') ||
+              value.includes(hostname)
+            ) {
+              nodes.push(node as Text)
+            }
+          }
+
+          for (const node of nodes) {
+            let value = node.nodeValue ?? ''
+            value = value.split(tempRoot).join('__E2E_ROOT__')
+            value = value.replace(/C:\\Users\\[^\\\s]+/g, 'C:\\Users\\<user>')
+            value = value.split(hostname).join('DAIDAI-DEV')
+            node.nodeValue = value
+          }
+        },
+        { hostname: redactHostname, tempRoot: root }
+      )
+    }
+
+    async function shot(name: string): Promise<void> {
+      await redact()
+      await page.screenshot({ path: join(outDir, `${name}.png`) })
+    }
+
+    await expect(page.getByText(/项可配置/)).toBeVisible({ timeout: 30_000 })
+    redactHostname = (await page.getByText(/项可配置/).textContent())?.split(' · ')[0] ?? ''
+
+    await size(1440, 900)
+    await hash('#/')
+    await page
+      .getByRole('group', { name: '按安装状态筛选' })
+      .getByRole('button', { name: /^已安装/ })
+      .click()
+    await shot('environment-1440')
+
+    await page.getByRole('textbox', { name: '搜索软件' }).fill('Postman')
+    await page.getByRole('button', { name: '设置 Postman' }).click()
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: /检测依据（1）/ })
+      .click()
+    await shot('item-settings-1440')
+    await page.getByRole('dialog').getByRole('button', { name: '取消', exact: true }).click()
+
+    await page.getByRole('button', { name: '清除搜索' }).click()
+    await size(390, 844)
+    await hash('#/')
+    await shot('environment-390')
+  })
 })

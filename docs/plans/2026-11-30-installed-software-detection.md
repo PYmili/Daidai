@@ -2,8 +2,8 @@
 
 > 分支：`feature/installed-software-detection`
 > 基线：`main @ d3f54fb`（工作区干净）
-> 状态：开发中
-> 结果：`docs/reports/2026-11-30-installed-software-detection.md`（待生成）
+> 状态：验收中（M1–M4 已实现，M5 待验收）
+> 结果：`docs/reports/2026-11-30-installed-software-detection.md`（验收中）
 
 ## 1. 目标
 
@@ -77,7 +77,7 @@ export interface EnvironmentScan {
   - `publishers`: 短名/通用名必须匹配的发行商；空数组表示不强制。
   - `shortcutNames`: 开始菜单快捷方式名别名；缺省用 `item.name`。
   - `knownPaths`: 环境变量展开后的精确文件路径。
-  - 未列出的条目使用 `item.name` + `item.probe` 的保守回退；Node LTS/Current 显式不匹配注册表，避免同源双点亮。
+  - 未列出的条目使用 `item.name` + `item.probe` 的保守回退；Node LTS/Current 显式不匹配注册表，PATH 探测按 probe 去重，避免同源双点亮。
 - 规范化：NFKD、去重音、小写、Unicode 字母/数字保留、其余替换为空格、压缩空白。匹配使用“完整 token 序列”（等于或前后有边界），禁止任意子串；排除项优先；短名要求发行商。
 - 证据必须可验证：App Paths 目标文件存在；开始菜单目标文件存在且不是卸载/更新器；卸载注册表条目至少 `InstallLocation` 或 `DisplayIcon` 指向存在的本地路径；已知路径存在。否则不把该条证据计为已安装。
 - 优先级：`package-manager` > `uninstall-registry` > `app-paths` > `executable` > `start-menu` > `known-path`。同一 item 可有多条证据，弹窗展示；主进程每条上限 6 条，防止异常机器返回过大 payload。
@@ -85,9 +85,9 @@ export interface EnvironmentScan {
 
 ### 3.2 API / 事件
 
-| 通道                | 方向   | 说明                                                  |
-| ------------------- | ------ | ----------------------------------------------------- |
-| `environment:scan`  | invoke | 返回值扩展 `InstalledSource`、`evidence`、`scanWarnings` |
+| 通道               | 方向   | 说明                                                     |
+| ------------------ | ------ | -------------------------------------------------------- |
+| `environment:scan` | invoke | 返回值扩展 `InstalledSource`、`evidence`、`scanWarnings` |
 
 不新增 IPC 通道；preload 类型随 `EnvironmentScan` 自动更新。渲染器仍只接收结构化结果，不接触注册表/PowerShell。
 
@@ -108,7 +108,7 @@ export interface EnvironmentScan {
   - `Promise.all` 并行包管理器列表与 Windows inventory。
   - 先写包管理器命中，再合并 Windows 命中，最后只对仍未命中的条目做 `locateExecutable`。
   - 包管理器证据、Windows 证据、PATH/已知目录路径都写入 `Evidence` 列表。
-  - 扫描结果 `checkedAt` 保持不变；E2E 可通过 `DAIDAI_E2E_SKIP_EXECUTABLE_PROBE=1` 跳过 `where.exe`，保证夹具结果确定性。
+  - 扫描结果 `checkedAt` 保持不变；E2E 可通过 `DAIDAI_E2E_SKIP_EXECUTABLE_PROBE=1` 跳过 `where.exe`、`DAIDAI_E2E_SKIP_PACKAGE_MANAGER_LISTS=1` 跳过包列表，保证夹具结果确定性。
 
 ### 3.4 安全与权限
 
@@ -121,13 +121,13 @@ export interface EnvironmentScan {
 
 ## 4. 任务拆分
 
-| 编号 | 任务                                                     | 负责人                     | 交付物                                      |
-| ---- | -------------------------------------------------------- | -------------------------- | ------------------------------------------- |
-| M1   | shared 类型、检测规则 schema、目录规则与单测             | 主代理                     | `environment-scan.ts`、`catalog.ts` + spec  |
-| M2   | PowerShell inventory、解析/匹配服务、scan 合并           | 子代理 A（主进程）         | `installed-apps.ts`、`scan.ts` + spec       |
-| M3   | 环境列表/逐项设置/就绪度来源文案与证据展示               | 子代理 B（渲染器）         | 组件/store + spec                           |
-| M4   | E2E 夹具、Playwright 用例、README/CLAUDE/TESTING/设计文档 | 子代理 C（测试/文档）      | fixtures/app.spec/docs                      |
-| M5   | UI 调试、验收截图、独立审查、修复、PR/合并               | 主代理 + 审查子代理        | 截图、报告、PR                              |
+| 编号 | 任务                                                      | 状态   | 负责人                | 交付物                                     |
+| ---- | --------------------------------------------------------- | ------ | --------------------- | ------------------------------------------ |
+| M1   | shared 类型、检测规则 schema、目录规则与单测              | 已实现 | 主代理                | `environment-scan.ts`、`catalog.ts` + spec |
+| M2   | PowerShell inventory、解析/匹配服务、scan 合并            | 已实现 | 子代理 A（主进程）    | `installed-apps.ts`、`scan.ts` + spec      |
+| M3   | 环境列表/逐项设置/就绪度来源文案与证据展示                | 已实现 | 子代理 B（渲染器）    | 组件/store + spec                          |
+| M4   | E2E 夹具、Playwright 用例、README/CLAUDE/TESTING/设计文档 | 已实现 | 子代理 C（测试/文档） | fixtures/app.spec/docs                     |
+| M5   | UI 调试、验收截图、独立审查、修复、PR/合并                | 待验收 | 主代理 + 审查子代理   | 截图、报告、PR                             |
 
 ## 5. 测试 / 压测 / 验收
 
@@ -191,17 +191,17 @@ export interface EnvironmentScan {
 
 ## 7. 风险与已发现问题
 
-| 风险                                                         | 处理                                                                 |
-| ------------------------------------------------------------ | -------------------------------------------------------------------- |
-| 注册表 DisplayName 模糊匹配误报                              | 白名单别名 + token 边界 + 排除项 + 短名发行商守卫；负例单测锁定      |
-| `node-lts`/`node-current` 共用 `node` 探针                   | 本轮不新增注册表规则，保持现有行为；在报告记录为已知限制             |
-| Notepad++ 的 `probe` 实际不可执行                            | 用 `notepad++.exe` + 注册表/App Paths/已知目录；不删除现有 probe     |
-| PowerShell 冷启动/开始菜单 COM 解析慢                        | 单次查询、20s 超时、与包管理器并行；失败降级；不逐项启动 PowerShell  |
-| `ConvertTo-Json` 单元素变对象                                | 解析器同时接受对象/数组；脚本用 `@()` 包数组                         |
-| 32/64 位与 HKCU/HKLM 重复                                    | 规范化 DisplayName+版本+位置去重；每项证据上限                       |
-| E2E 读取真实注册表导致随机失败                               | `DAIDAI_E2E_DETECTION_FILE` 默认空清单；夹具按测试注入               |
-| Store/Appx 应用（Windows Terminal 等）不在 Win32 卸载键      | 已知限制；Windows Terminal 仍可由 `wt.exe`/开始菜单/已知路径识别     |
-| 便携版/绿色版无注册表、无快捷方式                            | 已知目录可覆盖部分；其余记录为后续“手动标记”需求                     |
+| 风险                                                    | 处理                                                                |
+| ------------------------------------------------------- | ------------------------------------------------------------------- |
+| 注册表 DisplayName 模糊匹配误报                         | 白名单别名 + token 边界 + 排除项 + 短名发行商守卫；负例单测锁定     |
+| `node-lts`/`node-current` 共用 `node` 探针              | 本轮不新增注册表规则，保持现有行为；在报告记录为已知限制            |
+| Notepad++ 的 `probe` 实际不可执行                       | 用 `notepad++.exe` + 注册表/App Paths/已知目录；不删除现有 probe    |
+| PowerShell 冷启动/开始菜单 COM 解析慢                   | 单次查询、20s 超时、与包管理器并行；失败降级；不逐项启动 PowerShell |
+| `ConvertTo-Json` 单元素变对象                           | 解析器同时接受对象/数组；脚本用 `@()` 包数组                        |
+| 32/64 位与 HKCU/HKLM 重复                               | 规范化 DisplayName+版本+位置去重；每项证据上限                      |
+| E2E 读取真实注册表导致随机失败                          | `DAIDAI_E2E_DETECTION_FILE` 默认空清单；夹具按测试注入              |
+| Store/Appx 应用（Windows Terminal 等）不在 Win32 卸载键 | 已知限制；Windows Terminal 仍可由 `wt.exe`/开始菜单/已知路径识别    |
+| 便携版/绿色版无注册表、无快捷方式                       | 已知目录可覆盖部分；其余记录为后续“手动标记”需求                    |
 
 ## 8. 跟踪链接
 

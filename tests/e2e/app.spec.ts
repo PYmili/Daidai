@@ -272,3 +272,99 @@ test.describe('Daidai 真实环境功能', () => {
     }
   })
 })
+
+test.describe('已安装软件多来源检测', () => {
+  test.use({
+    detection: {
+      uninstall: [
+        {
+          displayName: 'Postman',
+          displayVersion: '11.0.0',
+          publisher: 'Postman, Inc.',
+          installLocation: '__E2E_ROOT__\\Fake\\Postman'
+        }
+      ],
+      appPaths: [{ executableName: 'Cursor.exe', path: '__E2E_ROOT__\\Fake\\Cursor\\Cursor.exe' }],
+      startMenu: [
+        {
+          name: 'MySQL 8.0 Command Line Client',
+          target: '__E2E_ROOT__\\Fake\\MySQL\\mysql.exe'
+        }
+      ]
+    }
+  })
+
+  test('卸载注册表命中的 GUI 软件显示已安装、版本与检测依据', async ({ window }) => {
+    await waitForScan(window)
+    await searchSoftware(window, 'Postman')
+
+    const row = window.getByTestId('software-postman')
+    await expect(row).toContainText('已安装')
+    await expect(row).toContainText('11.0.0')
+    await expect(row.getByRole('checkbox')).toBeDisabled()
+
+    await window.getByRole('button', { name: '设置 Postman' }).click()
+    const dialog = window.getByRole('dialog')
+    await expect(dialog.getByRole('heading', { name: 'Postman' })).toBeVisible()
+
+    const evidenceButton = dialog.getByRole('button', { name: /检测依据（1）/ })
+    await expect(evidenceButton).toBeVisible()
+    await evidenceButton.click()
+
+    const panel = dialog.getByRole('region')
+    await expect(panel).toContainText('系统安装')
+    await expect(panel).toContainText('Postman')
+    await expect(panel).toContainText('11.0.0')
+
+    // 未托管：没有包管理器记录，不提供应用内升级/卸载。
+    await expect(dialog.getByRole('button', { name: '升级', exact: true })).toHaveCount(0)
+    await expect(dialog.getByRole('button', { name: '卸载', exact: true })).toHaveCount(0)
+  })
+
+  test('App Paths 命中的 GUI 软件显示对应来源', async ({ window }) => {
+    await waitForScan(window)
+    await searchSoftware(window, 'Cursor')
+
+    const row = window.getByTestId('software-cursor')
+    await expect(row).toContainText('已安装 · App Paths')
+    await expect(row.getByRole('checkbox')).toBeDisabled()
+  })
+
+  test('开始菜单命中的 GUI 软件显示对应来源', async ({ window }) => {
+    await waitForScan(window)
+    await searchSoftware(window, 'MySQL')
+
+    const row = window.getByTestId('software-mysql')
+    await expect(row).toContainText('已安装 · 开始菜单')
+    await expect(row.getByRole('checkbox')).toBeDisabled()
+  })
+})
+
+test.describe('MySQL Workbench 不误报 MySQL', () => {
+  test.use({
+    detection: {
+      uninstall: [
+        {
+          displayName: 'MySQL Workbench 8.0 CE',
+          displayVersion: '8.0.36',
+          publisher: 'Oracle Corporation',
+          installLocation: '__E2E_ROOT__\\Fake\\MySQLWorkbench'
+        }
+      ]
+    }
+  })
+
+  test('只点亮 MySQL Workbench，MySQL 仍显示未安装且可选中', async ({ window }) => {
+    await waitForScan(window)
+    await searchSoftware(window, 'MySQL')
+
+    const workbench = window.getByTestId('software-mysql-workbench')
+    await expect(workbench).toContainText('已安装')
+    await expect(workbench).toContainText('8.0.36')
+    await expect(workbench.getByRole('checkbox')).toBeDisabled()
+
+    const mysql = window.getByTestId('software-mysql')
+    await expect(mysql).toContainText('未安装')
+    await expect(mysql.getByRole('checkbox')).toBeEnabled()
+  })
+})
