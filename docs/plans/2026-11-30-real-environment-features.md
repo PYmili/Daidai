@@ -2,7 +2,7 @@
 
 > 分支：`feature/real-environment-features`
 > 基线：`main @ 2a0044c`（工作区干净）
-> 状态：验收通过 / 待合并
+> 状态：已合并
 > 结果：`docs/reports/2026-11-30-real-features.md` · UI 截图 `docs/reports/assets/2026-11-30-real-features/` · PR #1
 
 ## 1. 目标
@@ -158,6 +158,6 @@
 
 ## 8. 跟踪链接
 
-- PR：#1 https://github.com/PYmili/Daidai/pull/1
-- Issue：创建 Issue 未获授权；后续项记录在验收报告（Daidai 直装、VM 验收、回滚/重试）
-- 平台门禁：GitHub Actions `check` + `e2e` 通过（CI #12：https://github.com/PYmili/Daidai/actions/runs/46391846409）；第一次 #10 E2E 失败已修复
+- PR：#1 已合并（merge commit `16647a7`）https://github.com/PYmili/Daidai/pull/1
+- Issue：#2 Daidai 直装引擎、#3 VM 真实安装验收、#4 安装失败回滚/重试（均为后续开放项）
+- 平台门禁：GitHub Actions `check` + `e2e` 通过（CI #12–#14：#12 https://github.com/PYmili/Daidai/actions/runs/46391846409 · #14 https://github.com/PYmili/Daidai/actions/runs/46393966824）；第一次 #10 E2E 失败已修复

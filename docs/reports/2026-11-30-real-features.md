@@ -63,24 +63,24 @@
 - Electron E2E：`pnpm test:e2e` → 8 个通过，1 个截图用例按设计跳过
 - 既有失败基线：改动前全量测试通过；本次无新增失败
 - 压测：未运行（桌面单用户顺序队列，无并发/吞吐目标）；替代证据：安装计划顺序、单项失败隔离、取消状态、命令构造与解析单测
-- GitHub Actions：CI #10 `check` 通过、`e2e` 失败（CI runner 窗口较窄，测试假设侧边栏可见）；已改为 hash 导航 + 1000×700 fixture。CI #12（`e26aea8`）与 CI #13（`ea15a14`）全部成功：`check` + Electron E2E + Windows 便携版打包/上传（#12：https://github.com/PYmili/Daidai/actions/runs/46391846409；#13：https://github.com/PYmili/Daidai/actions/runs/46392938619）
+- GitHub Actions：CI #10 `check` 通过、`e2e` 失败（CI runner 窗口较窄，测试假设侧边栏可见）；已改为 hash 导航 + 1000×700 fixture。CI #12（`e26aea8`）、CI #13（`ea15a14`）与 CI #14（`3d8145d`）全部成功：`check` + Electron E2E + Windows 便携版打包/上传（#12：https://github.com/PYmili/Daidai/actions/runs/46391846409；#14：https://github.com/PYmili/Daidai/actions/runs/46393966824）
 
 ## 发现的问题
 
-| 问题                                | 处理                                    | Issue                       |
-| ----------------------------------- | --------------------------------------- | --------------------------- |
-| Daidai 直装引擎未实现               | 明确标注，目录不含 Daidai 清单          | 待建（创建 Issue 未获授权） |
-| 真实安装/UAC/卸载/升级未在 VM 验收  | 更新 VM 手册，列为待执行                | 待建（创建 Issue 未获授权） |
-| 安装失败无自动回滚/重试             | 单项失败继续、日志可查；列为后续        | 待建（创建 Issue 未获授权） |
-| 包名可能随上游仓库变化              | 安装前 `scoop info` / `choco info` 校验 | —                           |
-| Chocolatey 实际安装目录由包脚本决定 | UI 明确说明，不提供假目录覆盖           | —                           |
+| 问题                                | 处理                                    | Issue                                        |
+| ----------------------------------- | --------------------------------------- | -------------------------------------------- |
+| Daidai 直装引擎未实现               | 明确标注，目录不含 Daidai 清单          | #2 https://github.com/PYmili/Daidai/issues/2 |
+| 真实安装/UAC/卸载/升级未在 VM 验收  | 更新 VM 手册，列为待执行                | #3 https://github.com/PYmili/Daidai/issues/3 |
+| 安装失败无自动回滚/重试             | 单项失败继续、日志可查；列为后续        | #4 https://github.com/PYmili/Daidai/issues/4 |
+| 包名可能随上游仓库变化              | 安装前 `scoop info` / `choco info` 校验 | —                                            |
+| Chocolatey 实际安装目录由包脚本决定 | UI 明确说明，不提供假目录覆盖           | —                                            |
 
 ## 合并与门禁
 
-- PR：#1 https://github.com/PYmili/Daidai/pull/1
-- 平台门禁：CI #12/#13 全部成功（check + Electron E2E + Windows 便携版）
-- merge commit：待合并（等待用户授权）
-- 计划/报告状态：验收通过 / 待合并
+- PR：#1 已合并 https://github.com/PYmili/Daidai/pull/1
+- 平台门禁：CI #12–#14 全部成功（check + Electron E2E + Windows 便携版）
+- merge commit：`16647a717395a10e9c50a7dbee602bee6ec65bc4`
+- 计划/报告状态：已合并
 
 ## 未验证 / 限制
 
