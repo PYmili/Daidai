@@ -439,6 +439,48 @@ test.describe('Microsoft Store / Appx 检测', () => {
   })
 })
 
+test.describe('便携版 / 绿色版手动标记', () => {
+  test('可手动标记、重载后保留并取消', async ({ window }) => {
+    await waitForScan(window)
+    await searchSoftware(window, 'Zig')
+
+    const row = window.getByTestId('software-zig')
+    await expect(row).toContainText('未安装')
+    await expect(row.getByRole('checkbox')).toBeEnabled()
+
+    await window.getByRole('button', { name: '设置 Zig' }).click()
+    const dialog = window.getByRole('dialog')
+    await expect(dialog.getByText('便携版 / 绿色版')).toBeVisible()
+
+    await dialog.getByRole('button', { name: '标记为已安装' }).click()
+    await expect(dialog.getByText('已手动标记', { exact: true })).toBeVisible()
+    await expect(dialog.getByRole('button', { name: '取消手动标记' })).toBeVisible()
+    await expect(dialog.getByRole('button', { name: '升级', exact: true })).toHaveCount(0)
+    await expect(dialog.getByRole('button', { name: '卸载', exact: true })).toHaveCount(0)
+
+    await dialog.getByRole('button', { name: '取消', exact: true }).click()
+    await expect(dialog).toBeHidden()
+    await expect(row).toContainText('已安装 · 手动标记')
+    await expect(row.getByRole('checkbox')).toBeDisabled()
+
+    await window.reload()
+    await waitForScan(window)
+    await searchSoftware(window, 'Zig')
+
+    const reloadedRow = window.getByTestId('software-zig')
+    await expect(reloadedRow).toContainText('已安装 · 手动标记')
+    await expect(reloadedRow.getByRole('checkbox')).toBeDisabled()
+
+    await window.getByRole('button', { name: '设置 Zig' }).click()
+    const reopened = window.getByRole('dialog')
+    await reopened.getByRole('button', { name: '取消手动标记' }).click()
+    await expect(reopened.getByRole('button', { name: '标记为已安装' })).toBeVisible()
+    await reopened.getByRole('button', { name: '取消', exact: true }).click()
+    await expect(reloadedRow).toContainText('未安装')
+    await expect(reloadedRow.getByRole('checkbox')).toBeEnabled()
+  })
+})
+
 test.describe('MySQL Workbench 不误报 MySQL', () => {
   test.use({
     detection: {

@@ -29,6 +29,7 @@ export const usePackageManagersStore = defineStore('package-managers', () => {
   const system = ref<SystemInfo | null>(null)
   const providers = ref<ProviderStatus[]>([])
   const installed = ref<InstalledSoftware[]>([])
+  const manualItemIds = ref<string[]>([])
   const providerErrors = ref<ProviderScanError[]>([])
   const scanWarnings = ref<string[]>([])
   const checkedAt = ref<string | null>(null)
@@ -74,6 +75,10 @@ export const usePackageManagersStore = defineStore('package-managers', () => {
     return installedByItem.value.has(itemId)
   }
 
+  function isManuallyMarked(itemId: string): boolean {
+    return manualItemIds.value.includes(itemId)
+  }
+
   function setPreference(value: PackageManagerPreference): void {
     preference.value = value
 
@@ -100,6 +105,7 @@ export const usePackageManagersStore = defineStore('package-managers', () => {
         system.value = null
         providers.value = []
         installed.value = []
+        manualItemIds.value = []
         providerErrors.value = []
         scanWarnings.value = []
         checkedAt.value = null
@@ -119,6 +125,7 @@ export const usePackageManagersStore = defineStore('package-managers', () => {
       system.value = scan.system
       providers.value = [...scan.providers]
       installed.value = [...scan.installed]
+      manualItemIds.value = [...scan.manualItemIds]
       providerErrors.value = [...scan.providerErrors]
       scanWarnings.value = [...scan.scanWarnings]
       checkedAt.value = scan.checkedAt
@@ -189,6 +196,28 @@ export const usePackageManagersStore = defineStore('package-managers', () => {
     }
   }
 
+  async function setManualInstalled(itemId: string, installed: boolean): Promise<string | null> {
+    const api = window.api?.manual
+
+    if (api === undefined) {
+      return '此功能需要在 Daidai 桌面窗口中运行。'
+    }
+
+    try {
+      const result = await api.set(itemId, installed)
+
+      if (!result.ok) {
+        return result.error.message
+      }
+
+      manualItemIds.value = [...result.data]
+      await refresh()
+      return null
+    } catch (cause) {
+      return cause instanceof Error ? cause.message : '手动标记保存失败。'
+    }
+  }
+
   async function resetStoragePaths(): Promise<string | null> {
     const api = window.api?.storagePaths
 
@@ -225,6 +254,7 @@ export const usePackageManagersStore = defineStore('package-managers', () => {
     system,
     providers,
     installed,
+    manualItemIds,
     providerErrors,
     scanWarnings,
     checkedAt,
@@ -242,8 +272,10 @@ export const usePackageManagersStore = defineStore('package-managers', () => {
     installedItemCount,
     installedFor,
     isInstalled,
+    isManuallyMarked,
     setPreference,
     refresh,
+    setManualInstalled,
     refreshStoragePaths,
     saveStoragePaths,
     resetStoragePaths

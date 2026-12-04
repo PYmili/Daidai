@@ -78,6 +78,24 @@ describe('useEnvironmentStore', () => {
     expect(store.unmanagedCount).toBe(1)
   })
 
+  it('counts a manually marked item as installed and unmanaged', () => {
+    seedEntries([
+      {
+        itemId: 'zig',
+        provider: null,
+        version: null,
+        source: 'manual',
+        evidence: []
+      }
+    ])
+    const store = useEnvironmentStore()
+
+    expect(store.isInstalled('zig')).toBe(true)
+    expect(store.installedCount).toBe(1)
+    expect(store.unmanagedCount).toBe(1)
+    expect(store.filterCounts.installed).toBe(1)
+  })
+
   it('treats an item with package manager and Windows evidence as managed', () => {
     seedEntries([
       {

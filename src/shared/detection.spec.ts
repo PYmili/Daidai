@@ -227,6 +227,12 @@ describe('detection rules', () => {
     expect(detectionSourceDescription('appx')).toBe('当前用户的 Appx/MSIX 包')
   })
 
+  it('labels manual evidence as a user confirmation', () => {
+    expect(detectionSourceLabel('manual')).toBe('手动标记')
+    expect(detectionSourceDescription('manual')).toBe('用户在 Daidai 中手动确认')
+    expect(detectionSourcePriority('manual')).toBeGreaterThan(detectionSourcePriority('known-path'))
+  })
+
   it('orders sources from most to least authoritative', () => {
     const sources = [
       'package-manager',
@@ -235,7 +241,8 @@ describe('detection rules', () => {
       'executable',
       'appx',
       'start-menu',
-      'known-path'
+      'known-path',
+      'manual'
     ] as const
     const priorities = sources.map((source) => detectionSourcePriority(source))
 

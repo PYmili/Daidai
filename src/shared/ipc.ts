@@ -1,6 +1,8 @@
 export const IPC_CHANNELS = {
   systemGetInfo: 'system:get-info',
   environmentScan: 'environment:scan',
+  manualGet: 'manual:get',
+  manualSet: 'manual:set',
   packageManagersDetect: 'package-managers:detect',
   packageManagersListInstalled: 'package-managers:list-installed',
   packagesBootstrap: 'packages:bootstrap',

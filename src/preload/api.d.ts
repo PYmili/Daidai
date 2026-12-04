@@ -42,6 +42,10 @@ export interface DaidaiApi {
   readonly environment: {
     scan(): Promise<Result<EnvironmentScan>>
   }
+  readonly manual: {
+    get(): Promise<Result<string[]>>
+    set(itemId: string, installed: boolean): Promise<Result<string[]>>
+  }
   readonly packageManagers: {
     detect(): Promise<Result<PackageManagersDetection>>
     listInstalled(provider: PackageProviderId): Promise<Result<ProviderInstalledPackages>>

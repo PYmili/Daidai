@@ -45,6 +45,9 @@ const actionMessage = ref<string | null>(null)
 const actionError = ref<string | null>(null)
 const actionBusy = ref(false)
 const confirmUninstall = ref(false)
+const manualBusy = ref(false)
+const manualMessage = ref<string | null>(null)
+const manualError = ref<string | null>(null)
 
 const PROVIDER_LABELS: Record<PackageProviderId, string> = {
   scoop: 'Scoop',
@@ -124,6 +127,16 @@ const installedSourceLabel = computed(() => {
     : detectionSourceWithProvider(primary.source, primary.provider)
 })
 
+const manuallyMarked = computed(
+  () => item.value !== null && managerStore.isManuallyMarked(item.value.id)
+)
+
+const hasSystemEvidence = computed(() => installed.value.some((entry) => entry.source !== 'manual'))
+
+const showManualSection = computed(
+  () => item.value !== null && (!hasSystemEvidence.value || manuallyMarked.value)
+)
+
 const scoopRef = computed(() => item.value?.packages.scoop)
 const chocolateyRef = computed(() => item.value?.packages.chocolatey)
 
@@ -151,6 +164,8 @@ function load(): void {
   actionMessage.value = null
   actionError.value = null
   confirmUninstall.value = false
+  manualMessage.value = null
+  manualError.value = null
 }
 
 watch(
@@ -246,6 +261,26 @@ async function uninstall(): Promise<void> {
     actionError.value = jobsStore.error ?? jobsStore.result?.results[0]?.message ?? '卸载失败。'
   }
 }
+
+async function toggleManualInstalled(): Promise<void> {
+  if (item.value === null || manualBusy.value) {
+    return
+  }
+
+  const nextInstalled = !manuallyMarked.value
+  manualBusy.value = true
+  manualMessage.value = null
+  manualError.value = null
+
+  const error = await managerStore.setManualInstalled(item.value.id, nextInstalled)
+  manualBusy.value = false
+
+  if (error === null) {
+    manualMessage.value = nextInstalled ? '已标记为已安装' : '已取消手动标记'
+  } else {
+    manualError.value = error
+  }
+}
 </script>
 
 <template>
@@ -319,6 +354,33 @@ async function uninstall(): Promise<void> {
           </p>
           <p v-if="actionError" class="mt-2 text-[12px] text-negative" role="alert">
             {{ actionError }}
+          </p>
+        </div>
+
+        <div v-if="showManualSection" class="border-y border-rule py-3">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p class="text-[13px] font-medium text-ink">便携版 / 绿色版</p>
+            <StatusMark v-if="manuallyMarked" label="已手动标记" tone="positive" />
+          </div>
+          <p class="mt-1.5 text-[12px] leading-relaxed text-muted">
+            没有注册表/开始菜单/包管理器记录时，可手动确认已安装；不会写入包管理器归属。
+          </p>
+          <div class="mt-2 flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              :disabled="manualBusy"
+              @click="toggleManualInstalled"
+            >
+              {{ manuallyMarked ? '取消手动标记' : '标记为已安装' }}
+            </Button>
+          </div>
+          <p v-if="manualBusy" class="mt-2 text-[12px] text-muted" aria-live="polite">正在保存…</p>
+          <p v-if="manualMessage" class="mt-2 text-[12px] text-positive" aria-live="polite">
+            {{ manualMessage }}
+          </p>
+          <p v-if="manualError" class="mt-2 text-[12px] text-negative" role="alert">
+            {{ manualError }}
           </p>
         </div>
 

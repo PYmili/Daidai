@@ -45,6 +45,7 @@ export interface DetectionFixture {
 
 interface DaidaiFixtures {
   detection: DetectionFixture
+  manualInstalled: string[]
   realScan: boolean
   app: ElectronApplication
   window: Page
@@ -68,6 +69,7 @@ function isolatedEnv(root: string, realScan: boolean): Record<string, string> {
   env.DAIDAI_USER_DATA_DIR = join(root, 'UserData')
   env.DAIDAI_E2E_ENV_FILE = join(root, 'UserData', 'e2e-env.json')
   env.DAIDAI_E2E_STORAGE_PATHS_FILE = join(root, 'UserData', 'storage-paths.json')
+  env.DAIDAI_E2E_MANUAL_INSTALLED_FILE = join(root, 'UserData', 'manual-installed.json')
   env.DAIDAI_E2E_SKIP_STORAGE_PATH_APPLY = '1'
   env.DAIDAI_ALLOW_NARROW_WINDOW = '1'
 
@@ -224,9 +226,11 @@ async function writeDetectionFixture(
 export const test = base.extend<DaidaiFixtures>({
   // 默认空清单：E2E 永不读取真实注册表/开始菜单；按 describe 用 test.use 覆盖。
   detection: [{}, { option: true }],
+  // 默认不手动标记；用例可按需注入目录 itemId。
+  manualInstalled: [[], { option: true }],
   // 默认确定性扫描；只有截图验收显式设置 realScan 才读取真实系统。
   realScan: [false, { option: true }],
-  app: async ({ detection, realScan }, use) => {
+  app: async ({ detection, manualInstalled, realScan }, use) => {
     const root = await mkdtemp(join(tmpdir(), 'daidai-e2e-'))
     const appData = join(root, 'AppData', 'Roaming')
     const localAppData = join(root, 'AppData', 'Local')
@@ -242,6 +246,11 @@ export const test = base.extend<DaidaiFixtures>({
       mkdir(temp, { recursive: true })
     ])
     await writeFile(join(userData, 'e2e-env.json'), '{}\n', 'utf8')
+    await writeFile(
+      join(userData, 'manual-installed.json'),
+      `${JSON.stringify({ version: 1, itemIds: manualInstalled }, null, 2)}\n`,
+      'utf8'
+    )
 
     let electronApp: ElectronApplication | undefined
 

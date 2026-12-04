@@ -19,7 +19,8 @@ const mocks = vi.hoisted(() => ({
   readWindowsInventory: vi.fn(),
   detectWindowsSoftware: vi.fn(),
   getSystemInfo: vi.fn(),
-  ensureStoragePaths: vi.fn()
+  ensureStoragePaths: vi.fn(),
+  listManualInstalled: vi.fn()
 }))
 
 vi.mock('./package-managers', () => ({
@@ -43,6 +44,10 @@ vi.mock('./system', () => ({
 
 vi.mock('./package-managers/storage-paths', () => ({
   ensureStoragePaths: mocks.ensureStoragePaths
+}))
+
+vi.mock('./manual-installed', () => ({
+  listManualInstalled: mocks.listManualInstalled
 }))
 
 import { mergeScanInstalled, scanEnvironment, type ProbeMatch } from './scan'
@@ -103,6 +108,7 @@ beforeEach(() => {
 
   mocks.refreshProcessPath.mockResolvedValue(undefined)
   mocks.ensureStoragePaths.mockResolvedValue(undefined)
+  mocks.listManualInstalled.mockResolvedValue([])
   mocks.detectPackageManagers.mockResolvedValue(detection())
   mocks.listInstalledPackages.mockImplementation(
     async (provider: PackageProviderId): Promise<ProviderInstalledPackages> => ({
@@ -290,6 +296,53 @@ describe('mergeScanInstalled', () => {
   it('skips Windows matches without evidence', () => {
     expect(mergeScanInstalled([], [{ itemId: 'git', evidence: [] }], [])).toEqual([])
   })
+
+  it('adds a manual entry only when no other evidence exists', () => {
+    const installed = mergeScanInstalled([], [], [], ['zig'])
+
+    expect(installed).toHaveLength(1)
+    expect(installed[0]).toMatchObject({
+      itemId: 'zig',
+      provider: null,
+      version: null,
+      source: 'manual'
+    })
+    expect(installed[0]?.evidence[0]).toMatchObject({ source: 'manual', name: 'Zig' })
+  })
+
+  it('does not duplicate items that already have system or package evidence', () => {
+    const windowsMatch: DetectedWindowsSoftware = {
+      itemId: 'git',
+      evidence: [
+        {
+          source: 'known-path',
+          provider: null,
+          name: 'git.exe',
+          version: null,
+          path: 'C:\\Program Files\\Git\\cmd\\git.exe',
+          detail: null
+        }
+      ]
+    }
+
+    const installed = mergeScanInstalled(
+      [{ itemId: 'git', provider: 'scoop', packageId: 'git', version: '2.50.1' }],
+      [windowsMatch],
+      [],
+      ['git']
+    )
+
+    expect(installed).toHaveLength(2)
+    expect(installed.map((entry) => entry.source)).toEqual(['package-manager', 'known-path'])
+    expect(installed.some((entry) => entry.source === 'manual')).toBe(false)
+  })
+
+  it('deduplicates manual ids and ignores unknown catalog ids', () => {
+    const installed = mergeScanInstalled([], [], [], ['zig', 'zig', 'not-a-real-item'])
+
+    expect(installed).toHaveLength(1)
+    expect(installed[0]?.itemId).toBe('zig')
+  })
 })
 
 describe('scanEnvironment', () => {
@@ -432,5 +485,30 @@ describe('scanEnvironment', () => {
 
     expect(probed).not.toContain('node')
     expect(probed).toContain('python')
+  })
+
+  it('returns manual ids and skips their executable probes', async () => {
+    mocks.listManualInstalled.mockResolvedValueOnce(['zig'])
+
+    const result = await scanEnvironment(CONTEXT)
+    const probed = mocks.locateExecutable.mock.calls.map((call) => call[0] as string)
+
+    expect(result.manualItemIds).toEqual(['zig'])
+    expect(result.installed.find((entry) => entry.itemId === 'zig')).toMatchObject({
+      provider: null,
+      source: 'manual'
+    })
+    expect(probed).not.toContain('zig')
+    expect(probed).toContain('python')
+  })
+
+  it('keeps a manual shared-probe item from lighting its sibling', async () => {
+    mocks.listManualInstalled.mockResolvedValueOnce(['node-lts'])
+
+    await scanEnvironment(CONTEXT)
+
+    const probed = mocks.locateExecutable.mock.calls.map((call) => call[0] as string)
+
+    expect(probed).not.toContain('node')
   })
 })

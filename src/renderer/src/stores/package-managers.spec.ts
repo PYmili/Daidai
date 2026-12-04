@@ -41,6 +41,7 @@ function scan(overrides: Partial<EnvironmentScan> = {}): EnvironmentScan {
         evidence: []
       }
     ],
+    manualItemIds: [],
     providerErrors: [],
     scanWarnings: [],
     checkedAt: '2026-11-30T00:00:00.000Z',
@@ -105,6 +106,67 @@ describe('usePackageManagersStore', () => {
     expect(store.installedItemCount).toBe(1)
     expect(store.scanWarnings).toEqual(['App Paths 读取失败'])
     expect(scanMock).toHaveBeenCalledOnce()
+  })
+
+  it('tracks manual item ids and refreshes after marking', async () => {
+    const setMock = vi.fn().mockResolvedValue({ ok: true, data: ['zig'] })
+    const scanMock = vi.fn().mockResolvedValue({
+      ok: true,
+      data: scan({
+        manualItemIds: ['zig'],
+        installed: [
+          {
+            itemId: 'zig',
+            provider: null,
+            version: null,
+            source: 'manual',
+            evidence: [
+              {
+                source: 'manual',
+                provider: null,
+                name: 'Zig',
+                version: null,
+                path: null,
+                detail: null
+              }
+            ]
+          }
+        ]
+      })
+    })
+
+    Object.defineProperty(window, 'api', {
+      value: { manual: { set: setMock, get: vi.fn() }, environment: { scan: scanMock } },
+      configurable: true
+    })
+
+    const store = usePackageManagersStore()
+    const error = await store.setManualInstalled('zig', true)
+
+    expect(error).toBeNull()
+    expect(setMock).toHaveBeenCalledWith('zig', true)
+    expect(store.manualItemIds).toEqual(['zig'])
+    expect(store.isManuallyMarked('zig')).toBe(true)
+    expect(store.isInstalled('zig')).toBe(true)
+    expect(scanMock).toHaveBeenCalledOnce()
+  })
+
+  it('returns the manual API error without changing state', async () => {
+    const setMock = vi.fn().mockResolvedValue({
+      ok: false,
+      error: { code: 'MANUAL_SET_FAILED', message: '保存失败' }
+    })
+
+    Object.defineProperty(window, 'api', {
+      value: { manual: { set: setMock, get: vi.fn() } },
+      configurable: true
+    })
+
+    const store = usePackageManagersStore()
+    const error = await store.setManualInstalled('zig', true)
+
+    expect(error).toBe('保存失败')
+    expect(store.isManuallyMarked('zig')).toBe(false)
   })
 
   it('surfaces IPC errors without leaving the store loading', async () => {

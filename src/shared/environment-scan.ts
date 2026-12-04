@@ -13,6 +13,7 @@ export type InstalledSource =
   | 'known-path'
   | 'executable'
   | 'appx'
+  | 'manual'
 
 export interface DetectionEvidence {
   readonly source: InstalledSource
@@ -44,6 +45,8 @@ export interface EnvironmentScan {
   readonly system: SystemInfo
   readonly providers: readonly ProviderStatus[]
   readonly installed: readonly InstalledSoftware[]
+  /** 用户手动标记的目录项；即使已有系统证据也会保留，供 UI 取消标记。 */
+  readonly manualItemIds: readonly string[]
   readonly providerErrors: readonly ProviderScanError[]
   /** 非阻断的系统级检测问题（例如 App Paths/卸载注册表读取失败）。 */
   readonly scanWarnings: readonly string[]

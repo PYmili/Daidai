@@ -532,7 +532,8 @@ const SOURCE_LABELS: Readonly<Record<InstalledSource, string>> = {
   'start-menu': '开始菜单',
   'known-path': '安装目录',
   executable: 'PATH',
-  appx: 'Microsoft Store / Appx'
+  appx: 'Microsoft Store / Appx',
+  manual: '手动标记'
 }
 
 const SOURCE_DESCRIPTIONS: Readonly<Record<InstalledSource, string>> = {
@@ -542,7 +543,8 @@ const SOURCE_DESCRIPTIONS: Readonly<Record<InstalledSource, string>> = {
   'start-menu': '开始菜单快捷方式指向的程序',
   'known-path': '已知安装目录中存在可执行文件',
   executable: 'PATH 中可执行',
-  appx: '当前用户的 Appx/MSIX 包'
+  appx: '当前用户的 Appx/MSIX 包',
+  manual: '用户在 Daidai 中手动确认'
 }
 
 const SOURCE_PRIORITY: Readonly<Record<InstalledSource, number>> = {
@@ -552,7 +554,8 @@ const SOURCE_PRIORITY: Readonly<Record<InstalledSource, number>> = {
   executable: 3,
   appx: 4,
   'start-menu': 5,
-  'known-path': 6
+  'known-path': 6,
+  manual: 7
 }
 
 export function detectionSourceLabel(source: InstalledSource): string {

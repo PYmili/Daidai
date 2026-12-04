@@ -11,6 +11,10 @@ const api: DaidaiApi = {
   environment: {
     scan: () => ipcRenderer.invoke(IPC_CHANNELS.environmentScan)
   },
+  manual: {
+    get: () => ipcRenderer.invoke(IPC_CHANNELS.manualGet),
+    set: (itemId, installed) => ipcRenderer.invoke(IPC_CHANNELS.manualSet, { itemId, installed })
+  },
   packageManagers: {
     detect: () => ipcRenderer.invoke(IPC_CHANNELS.packageManagersDetect),
     listInstalled: (provider) =>
