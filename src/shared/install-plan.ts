@@ -1,9 +1,10 @@
 import { findSoftwareItem, type SoftwareItem } from './catalog'
 import {
+  isDaidaiPackageRef,
   packageRefRequiresElevation,
-  type AutoProviderId,
   type InstallScope,
   type PackageManagerPreference,
+  type PackageProviderId,
   type PackageRef
 } from './package-managers'
 import {
@@ -21,7 +22,7 @@ export interface InstallRequestItem {
 export interface InstallPlanItem {
   readonly itemId: string
   readonly item: SoftwareItem
-  readonly provider: AutoProviderId
+  readonly provider: PackageProviderId
   readonly packageRef: PackageRef
   readonly version: string | null
   readonly scope: InstallScope
@@ -81,18 +82,14 @@ export function buildInstallPlan(
       continue
     }
 
-    // Daidai 直装引擎本轮不实现，目录也不包含 daidai 引用；这里作为防御性拒绝。
-    if (resolution.provider === 'daidai') {
-      errors.push({
-        itemId: item.id,
-        code: 'PROVIDER_UNAVAILABLE',
-        message: `「${item.name}」只能通过 Daidai 直装，但直装引擎尚未接入。`
-      })
-      continue
-    }
-
     const provider = resolution.provider
-    const scope = effectiveScope(provider, request.settings.scope)
+    // Daidai 的机器级/用户级由清单引用声明；Chocolatey 固定 global，Scoop 沿用用户选择。
+    const scope =
+      provider === 'daidai' && isDaidaiPackageRef(resolution.packageRef)
+        ? resolution.packageRef.scope === 'machine'
+          ? 'global'
+          : 'user'
+        : effectiveScope(provider, request.settings.scope)
 
     plan.push({
       itemId: item.id,

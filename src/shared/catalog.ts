@@ -86,7 +86,8 @@ function defaultProviderFor(categoryId: SoftwareCategoryId, packages: PackageRef
  *
  * 外部包名是候选映射：安装前必须用 `scoop info` / `choco info` 校验。
  * 目录只保留真实包引用，不包含版本、体积、安装状态等运行时数据；
- * 这些数据由主进程扫描系统后提供。Daidai 直装引擎尚未接入，因此不提供 daidai 引用。
+ * 这些数据由主进程扫描系统后提供。`packages.daidai` 只是内置清单的候选键，
+ * auto 永不选择 Daidai，只有用户手动覆盖或全局偏好为 daidai 时才使用。
  */
 const SOFTWARE_ITEMS: readonly SoftwareItemSeed[] = [
   {
@@ -96,7 +97,8 @@ const SOFTWARE_ITEMS: readonly SoftwareItemSeed[] = [
     categoryId: 'runtime',
     packages: {
       scoop: { id: 'nodejs-lts' },
-      chocolatey: { id: 'nodejs-lts' }
+      chocolatey: { id: 'nodejs-lts' },
+      daidai: { id: 'node-lts', strategy: 'portable', scope: 'user' }
     },
     probe: 'node',
     tags: ['javascript', 'npm']
@@ -273,7 +275,8 @@ const SOFTWARE_ITEMS: readonly SoftwareItemSeed[] = [
     categoryId: 'toolchain',
     packages: {
       scoop: { id: 'uv' },
-      chocolatey: { id: 'uv' }
+      chocolatey: { id: 'uv' },
+      daidai: { id: 'uv', strategy: 'portable', scope: 'user' }
     },
     probe: 'uv',
     tags: ['python']
@@ -308,7 +311,8 @@ const SOFTWARE_ITEMS: readonly SoftwareItemSeed[] = [
     categoryId: 'toolchain',
     packages: {
       scoop: { id: 'cmake' },
-      chocolatey: { id: 'cmake' }
+      chocolatey: { id: 'cmake' },
+      daidai: { id: 'cmake', strategy: 'installer', scope: 'machine' }
     },
     probe: 'cmake'
   },
@@ -319,7 +323,8 @@ const SOFTWARE_ITEMS: readonly SoftwareItemSeed[] = [
     categoryId: 'toolchain',
     packages: {
       scoop: { id: 'ninja' },
-      chocolatey: { id: 'ninja' }
+      chocolatey: { id: 'ninja' },
+      daidai: { id: 'ninja', strategy: 'portable', scope: 'user' }
     },
     probe: 'ninja'
   },
@@ -646,7 +651,8 @@ const SOFTWARE_ITEMS: readonly SoftwareItemSeed[] = [
     categoryId: 'build',
     packages: {
       scoop: { id: '7zip' },
-      chocolatey: { id: '7zip' }
+      chocolatey: { id: '7zip' },
+      daidai: { id: '7zip', strategy: 'installer', scope: 'machine' }
     },
     probe: '7z'
   },

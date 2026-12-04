@@ -1,5 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import {
+  daidaiInstalledPackages,
+  parseDaidaiInstalledStore as parseDaidaiInstalledStoreRecords
+} from '@shared/daidai-installed'
 import type {
   InstalledPackage,
   ProviderInstalledPackages,
@@ -25,37 +29,11 @@ export function detectDaidai(version: string, storePath: string): ProviderStatus
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
+/**
+ * 保留旧导出名供检测/测试使用；实际解析与字段兼容统一走共享解析器。
+ */
 export function parseDaidaiInstalledStore(raw: string): InstalledPackage[] {
-  const parsed: unknown = JSON.parse(raw.replace(/^\uFEFF/, ''))
-
-  if (!isRecord(parsed) || !Array.isArray(parsed.packages)) {
-    return []
-  }
-
-  const packages: InstalledPackage[] = []
-
-  for (const entry of parsed.packages) {
-    if (!isRecord(entry)) {
-      continue
-    }
-
-    const id = entry.id
-    const version = entry.version
-
-    if (typeof id === 'string' && id.length > 0) {
-      packages.push({
-        provider: 'daidai',
-        id,
-        version: typeof version === 'string' ? version : null
-      })
-    }
-  }
-
-  return packages
+  return daidaiInstalledPackages(parseDaidaiInstalledStoreRecords(raw))
 }
 
 export function listInstalledDaidai(storePath: string): ProviderInstalledPackages {

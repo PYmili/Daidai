@@ -75,12 +75,57 @@ describe('buildInstallPlan', () => {
     }
   })
 
-  it('rejects Daidai-preference plans because the engine is not available', () => {
-    const result = buildInstallPlan([request('git')], 'daidai')
+  it('plans Daidai portable installs from the ref scope without elevation', () => {
+    const result = buildInstallPlan([request('uv', { provider: 'daidai' })], 'auto')
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.plan[0]?.provider).toBe('daidai')
+      expect(result.plan[0]?.packageRef).toEqual({
+        id: 'uv',
+        strategy: 'portable',
+        scope: 'user'
+      })
+      expect(result.plan[0]?.scope).toBe('user')
+      expect(result.plan[0]?.requiresElevation).toBe(false)
+    }
+  })
+
+  it('plans Daidai machine installers as global with elevation', () => {
+    const result = buildInstallPlan([request('7zip', { provider: 'daidai' })], 'auto')
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.plan[0]?.provider).toBe('daidai')
+      expect(result.plan[0]?.scope).toBe('global')
+      expect(result.plan[0]?.requiresElevation).toBe(true)
+    }
+  })
+
+  it('never selects Daidai in auto mode', () => {
+    const result = buildInstallPlan([request('uv')], 'auto')
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.plan[0]?.provider).toBe('scoop')
+    }
+  })
+
+  it('rejects Daidai for unsupported items and invalid versions', () => {
+    const result = buildInstallPlan(
+      [
+        request('git', { provider: 'daidai' }),
+        request('uv', { provider: 'daidai', version: '1.2 && calc' })
+      ],
+      'auto'
+    )
 
     expect(result.ok).toBe(false)
     if (!result.ok) {
-      expect(result.errors[0]?.code).toBe('PACKAGE_UNSUPPORTED')
+      expect(result.errors.map((error) => error.code)).toEqual([
+        'PACKAGE_UNSUPPORTED',
+        'INVALID_VERSION'
+      ])
     }
   })
 })
