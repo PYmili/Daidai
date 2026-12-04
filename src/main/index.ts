@@ -1,5 +1,5 @@
 import { app, shell, BrowserWindow } from 'electron'
-import { join } from 'path'
+import { join, resolve } from 'node:path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { registerDialogIpcHandlers } from './ipc/dialog'
@@ -10,14 +10,29 @@ import { registerPackageManagerIpcHandlers } from './ipc/package-managers'
 import { registerPackageJobIpcHandlers } from './ipc/packages'
 import { registerPresetIpcHandlers } from './ipc/presets'
 import { registerSystemIpcHandlers } from './ipc/system'
+import { ensureWritableDirectory, resolveUserDataDir } from './services/user-data'
 
-// E2E/隔离环境专用：在 app ready 前把用户数据与会话数据固定到临时目录。
-const isolatedUserDataDir = process.env.DAIDAI_USER_DATA_DIR
+// 在 app ready 前固定用户数据与会话数据目录。
+// E2E/隔离环境用 DAIDAI_USER_DATA_DIR 显式覆盖；便携版优先把数据放在 exe 同级的 DaidaiData。
+const defaultUserDataDir = app.getPath('userData')
+const userDataResolution = resolveUserDataDir({
+  overrideDir: process.env.DAIDAI_USER_DATA_DIR,
+  portableDir: process.env.PORTABLE_EXECUTABLE_DIR,
+  defaultDir: defaultUserDataDir
+})
 
-if (isolatedUserDataDir !== undefined && isolatedUserDataDir !== '') {
-  app.setPath('userData', isolatedUserDataDir)
-  app.setPath('sessionData', isolatedUserDataDir)
+let userDataDir = userDataResolution.dir
+
+// 便携 exe 可能位于 Program Files/只读介质：目录不可写时回退默认目录并继续启动。
+if (userDataResolution.source === 'portable' && !ensureWritableDirectory(userDataDir)) {
+  userDataDir = resolve(defaultUserDataDir)
 }
+
+// 显式覆盖与默认目录也做一次可写探测；失败时不阻断启动。
+ensureWritableDirectory(userDataDir)
+
+app.setPath('userData', userDataDir)
+app.setPath('sessionData', userDataDir)
 
 function createWindow(): void {
   // E2E 需要在 390px 宽度验证响应式布局；生产窗口仍保持 1080 最小宽度。
