@@ -73,7 +73,10 @@ const resolution = computed(() => {
     return null
   }
 
-  return resolveSoftware(item.value, draftSettings.value, managerStore.preference)
+  return managerStore.applyDaidaiManifestAvailability(
+    item.value,
+    resolveSoftware(item.value, draftSettings.value, managerStore.preference)
+  )
 })
 
 const resolvedProvider = computed(() => (resolution.value?.ok ? resolution.value.provider : null))
@@ -206,7 +209,7 @@ function load(): void {
 
   const settings = environmentStore.getSettings(item.value.id)
   provider.value = settings.provider
-  version.value = settings.version
+  version.value = settings.provider === 'daidai' ? '' : settings.version
   scope.value = settings.scope
   actionMessage.value = null
   actionError.value = null
@@ -223,6 +226,10 @@ watch(
     }
   }
 )
+
+function setVersion(value: string | number): void {
+  version.value = String(value)
+}
 
 function save(): void {
   if (item.value === null || !canSave.value) {
@@ -444,7 +451,7 @@ async function toggleManualInstalled(): Promise<void> {
             <option value="daidai" :disabled="daidaiRef === undefined">Daidai</option>
           </Select>
           <p class="mt-1.5 text-[12px] leading-relaxed text-muted">
-            自动模式按类别在 Scoop/Chocolatey 间选择；Daidai
+            自动遵循全局偏好；全局为自动时按类别在 Scoop/Chocolatey 间选择。Daidai
             仅在手动选择时使用，只有带内置清单的软件可选。
           </p>
           <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[12px] text-muted">
@@ -482,7 +489,7 @@ async function toggleManualInstalled(): Promise<void> {
           <label class="text-[13px] font-medium text-ink" for="item-version">版本</label>
           <Input
             id="item-version"
-            v-model="version"
+            :model-value="versionLocked ? '' : version"
             name="software-version"
             class="mt-1.5 font-mono"
             type="text"
@@ -492,6 +499,7 @@ async function toggleManualInstalled(): Promise<void> {
             :disabled="versionLocked"
             :aria-invalid="!versionValidation.ok"
             aria-describedby="item-version-help"
+            @update:model-value="setVersion"
           />
           <p id="item-version-help" class="mt-1.5 text-[12px] leading-relaxed text-muted">
             <template v-if="versionLocked">

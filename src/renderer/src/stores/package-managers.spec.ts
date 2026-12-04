@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
+import { SOFTWARE_CATALOG } from '@shared/catalog'
 import type { EnvironmentScan } from '@shared/environment-scan'
+import { resolveSoftware } from '@shared/software-settings'
 import { PREFERENCE_STORAGE_KEY, usePackageManagersStore } from './package-managers'
 
 function clearWindowApi(): void {
@@ -92,6 +94,41 @@ describe('usePackageManagersStore', () => {
     expect(store.manifests).toEqual([])
     expect(store.manifestWarnings).toEqual([])
     expect(store.manifestsLoading).toBe(false)
+    expect(store.manifestsAvailable).toBe(false)
+  })
+
+  it('marks Daidai unavailable when its manifest is missing', async () => {
+    Object.defineProperty(window, 'api', {
+      value: {
+        daidai: {
+          listManifests: vi.fn().mockResolvedValue({
+            ok: true,
+            data: { manifests: [], warnings: [] }
+          })
+        }
+      },
+      configurable: true
+    })
+
+    const store = usePackageManagersStore()
+    await store.refreshDaidaiManifests()
+
+    const item = SOFTWARE_CATALOG.find((candidate) => candidate.id === 'uv')
+    if (item === undefined) throw new Error('missing uv')
+
+    const resolution = resolveSoftware(
+      item,
+      { provider: 'daidai', version: '', scope: 'user' },
+      'auto'
+    )
+    if (!resolution.ok) throw new Error('Daidai resolution should exist')
+
+    const gated = store.applyDaidaiManifestAvailability(item, resolution)
+
+    expect(gated.ok).toBe(false)
+    if (!gated.ok) {
+      expect(gated.message).toContain('没有可用的 Daidai 内置清单')
+    }
   })
 
   it('loads Daidai manifest summaries and warnings', async () => {

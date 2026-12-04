@@ -138,6 +138,16 @@ onMounted(() => {
       ；当前仍使用包管理器与 PATH 结果。
     </p>
 
+    <p
+      v-if="managerStore.manifestWarnings.length > 0"
+      class="mt-3 text-[12px] leading-relaxed break-words text-warning"
+      role="alert"
+    >
+      Daidai 内置清单读取异常：
+      <span class="font-mono break-all">{{ managerStore.manifestWarnings.join('；') }}</span>
+      ；相关软件会显示不可用。
+    </p>
+
     <ReadinessStrip
       class="mt-6"
       :installed-count="store.installedCount"

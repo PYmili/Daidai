@@ -204,8 +204,12 @@ function sourceLabel(source: StoragePathSource): string {
   return SOURCE_LABELS[source]
 }
 
-function sourceTone(source: StoragePathSource): 'accent' | 'muted' {
-  return source === 'preference' ? 'accent' : 'muted'
+function manifestStrategyLabel(strategy: 'installer' | 'portable'): string {
+  return strategy === 'installer' ? '安装器' : '便携包'
+}
+
+function manifestScopeLabel(scope: 'machine' | 'user'): string {
+  return scope === 'machine' ? '机器级' : '用户级'
 }
 
 function draftFor(key: StoragePathKey): string {
@@ -267,10 +271,14 @@ async function resetStoragePaths(): Promise<void> {
   await store.resetStoragePaths()
 }
 
-onMounted(() => {
+function refreshAll(): void {
   void store.refresh()
   void store.refreshDaidaiManifests()
   void store.refreshStoragePaths()
+}
+
+onMounted(() => {
+  refreshAll()
 })
 </script>
 
@@ -278,7 +286,7 @@ onMounted(() => {
   <div class="mx-auto w-full max-w-[1440px] px-4 py-5 sm:px-6 lg:px-8 lg:py-8">
     <PageHeader title="设置" description="包管理底座、检测状态、自动映射与系统信息。">
       <template #actions>
-        <Button variant="outline" :disabled="store.loading" @click="store.refresh()">
+        <Button variant="outline" :disabled="store.loading" @click="refreshAll">
           <RotateCw class="size-3.5" aria-hidden="true" />
           刷新检测
         </Button>
@@ -327,7 +335,7 @@ onMounted(() => {
         <div class="rounded-[6px] border border-border-soft bg-surface p-4">
           <div class="flex items-center justify-between gap-3">
             <p class="text-[13px] font-medium text-ink">偏好</p>
-            <Button variant="outline" size="sm" :disabled="store.loading" @click="store.refresh()">
+            <Button variant="outline" size="sm" :disabled="store.loading" @click="refreshAll">
               <RotateCw class="size-3.5" aria-hidden="true" />
               刷新
             </Button>
@@ -441,6 +449,12 @@ onMounted(() => {
                   正在读取内置清单…
                 </p>
                 <p
+                  v-else-if="!store.manifestsAvailable"
+                  class="mt-1 text-[12px] leading-relaxed text-muted"
+                >
+                  浏览器预览无法读取内置清单；请在 Electron 窗口中查看。
+                </p>
+                <p
                   v-else-if="store.manifests.length === 0"
                   class="mt-1 text-[12px] leading-relaxed text-muted"
                 >
@@ -458,12 +472,10 @@ onMounted(() => {
                         {{ manifest.version }}
                       </span>
                     </div>
-                    <div
-                      class="flex flex-wrap items-center gap-x-2 font-mono text-[11px] text-muted"
-                    >
-                      <span>{{ manifest.strategy }}</span>
+                    <div class="flex flex-wrap items-center gap-x-2 text-[11px] text-muted">
+                      <span>{{ manifestStrategyLabel(manifest.strategy) }}</span>
                       <span aria-hidden="true">·</span>
-                      <span>{{ manifest.scope }}</span>
+                      <span>{{ manifestScopeLabel(manifest.scope) }}</span>
                     </div>
                   </li>
                 </ul>
@@ -538,7 +550,7 @@ onMounted(() => {
                     {{ field.description }}
                   </p>
                 </div>
-                <StatusMark :label="sourceLabel(field.source)" :tone="sourceTone(field.source)" />
+                <StatusMark :label="sourceLabel(field.source)" tone="muted" />
               </div>
 
               <p class="mt-2 truncate font-mono text-[12px] text-ink" :title="field.path">
@@ -577,11 +589,18 @@ onMounted(() => {
                   <Button
                     variant="outline"
                     :disabled="store.storageSaving"
+                    :aria-label="`选择 ${field.label} 目录`"
                     @click="pickDirectory(field)"
                   >
                     选择目录
                   </Button>
-                  <Button :disabled="store.storageSaving" @click="applyField(field)">应用</Button>
+                  <Button
+                    :disabled="store.storageSaving"
+                    :aria-label="`应用 ${field.label}`"
+                    @click="applyField(field)"
+                  >
+                    应用
+                  </Button>
                 </div>
               </div>
 
@@ -619,7 +638,11 @@ onMounted(() => {
               </Button>
             </div>
 
-            <p v-if="store.storageError" class="px-4 pb-3 text-[12px] text-negative" role="alert">
+            <p
+              v-if="store.storageError"
+              class="px-4 pb-3 text-[12px] text-negative"
+              aria-live="polite"
+            >
               {{ store.storageError }}
             </p>
           </template>

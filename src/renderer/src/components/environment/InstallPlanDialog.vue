@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { StatusMark } from '@/components/ui/status-mark'
+import type { DaidaiManifestSummary } from '@shared/daidai-manifest'
 import type { InstallPhase } from '@shared/install-job'
 import { isDaidaiPackageRef, type PackageProviderId } from '@shared/package-managers'
 import { installPathPreview } from '@shared/software-settings'
@@ -95,9 +96,16 @@ function scopeLabel(entry: (typeof environmentStore.selectedEntries)[number]): s
   return entry.settings.scope === 'global' ? '全局' : '用户级'
 }
 
+function manifestFor(
+  entry: (typeof environmentStore.selectedEntries)[number]
+): DaidaiManifestSummary | undefined {
+  const ref = entry.item.packages.daidai
+  return ref === undefined ? undefined : managerStore.manifestsById[ref.id]
+}
+
 function versionLabel(entry: (typeof environmentStore.selectedEntries)[number]): string {
   if (entry.resolution.ok && entry.resolution.provider === 'daidai') {
-    return managerStore.manifestsById[entry.item.id]?.version ?? '清单版本'
+    return manifestFor(entry)?.version ?? '清单版本'
   }
 
   return entry.settings.version.trim() === '' ? '最新版' : entry.settings.version.trim()
@@ -108,7 +116,7 @@ function daidaiPathOptions(entry: (typeof environmentStore.selectedEntries)[numb
   daidaiVersion?: string
 } {
   const userDataPath = managerStore.system?.userDataPath
-  const version = managerStore.manifestsById[entry.item.id]?.version
+  const version = manifestFor(entry)?.version
 
   return {
     ...(userDataPath === undefined || userDataPath === ''

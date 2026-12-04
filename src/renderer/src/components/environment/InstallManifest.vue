@@ -40,7 +40,9 @@ function scopeText(entry: (typeof store.selectedEntries)[number]): string {
 
 function versionText(entry: (typeof store.selectedEntries)[number]): string {
   if (entry.resolution.ok && entry.resolution.provider === 'daidai') {
-    return managerStore.manifestsById[entry.item.id]?.version ?? '清单版本'
+    const ref = entry.item.packages.daidai
+    const version = ref === undefined ? undefined : managerStore.manifestsById[ref.id]?.version
+    return version ?? '清单版本'
   }
 
   return entry.settings.version.trim() === '' ? '最新版' : entry.settings.version.trim()

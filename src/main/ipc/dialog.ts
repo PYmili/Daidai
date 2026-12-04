@@ -9,7 +9,7 @@ export function registerDialogIpcHandlers(): void {
     async (): Promise<Result<{ path: string } | null>> => {
       try {
         const options = {
-          title: '选择要加入 PATH 的目录',
+          title: '选择目录',
           properties: ['openDirectory', 'createDirectory'] as (
             'openFile' | 'openDirectory' | 'multiSelections' | 'createDirectory'
           )[]

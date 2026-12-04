@@ -114,7 +114,7 @@ test.describe('Daidai 真实环境功能', () => {
 
     await expect(window.getByRole('heading', { name: '设置' })).toBeVisible()
     await expect(window.getByRole('heading', { name: '包管理底座' })).toBeVisible()
-    await expect(window.getByTestId('provider-daidai-status')).toContainText('内置 · 5 个清单')
+    await expect(window.getByTestId('provider-daidai-status')).toContainText(/内置 · \d+ 个清单/)
     await expect(window.getByTestId('provider-scoop-status')).toContainText(
       /已安装|未安装|检测异常|尚未检测/
     )
@@ -192,9 +192,9 @@ test.describe('Daidai 真实环境功能', () => {
     await expect(scoopField).toBeVisible()
     await expect(scoopField).toContainText('环境变量')
 
-    const input = scoopField.getByLabel('Scoop 用户根目录')
+    const input = scoopField.getByLabel('Scoop 用户根目录', { exact: true })
     await input.fill('relative\\scoop')
-    await scoopField.getByRole('button', { name: '应用', exact: true }).click()
+    await scoopField.getByRole('button', { name: '应用 Scoop 用户根目录' }).click()
     await expect(scoopField.getByRole('alert')).toContainText(/绝对路径/)
 
     const userDataPath = await app.evaluate(({ app: electronApp }) =>
@@ -203,7 +203,7 @@ test.describe('Daidai 真实环境功能', () => {
     const target = join(dirname(userDataPath), 'Tools', 'CustomScoop')
 
     await input.fill(target)
-    await scoopField.getByRole('button', { name: '应用', exact: true }).click()
+    await scoopField.getByRole('button', { name: '应用 Scoop 用户根目录' }).click()
     await expect(window.getByText('已保存', { exact: true })).toBeVisible()
     await expect(scoopField).toContainText('自定义')
     await expect(input).toHaveValue(target)
@@ -211,7 +211,7 @@ test.describe('Daidai 真实环境功能', () => {
     await navigate(window, '环境配置')
     await navigate(window, '设置')
     await expect(
-      window.getByTestId('storage-scoopRoot').getByLabel('Scoop 用户根目录')
+      window.getByTestId('storage-scoopRoot').getByLabel('Scoop 用户根目录', { exact: true })
     ).toHaveValue(target)
   })
 

@@ -1,15 +1,18 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import type { DaidaiManifestSummary } from '@shared/daidai-manifest'
+import type { SoftwareItem } from '@shared/catalog'
 import type {
   EnvironmentScan,
   InstalledSoftware,
   ProviderScanError
 } from '@shared/environment-scan'
-import type {
-  PackageManagerPreference,
-  PackageProviderId,
-  ProviderStatus
+import {
+  isDaidaiPackageRef,
+  type PackageManagerPreference,
+  type PackageProviderId,
+  type PackageResolution,
+  type ProviderStatus
 } from '@shared/package-managers'
 import type { StoragePathState, StoragePathUpdate } from '@shared/storage-paths'
 import type { SystemInfo } from '@shared/system'
@@ -46,6 +49,7 @@ export const usePackageManagersStore = defineStore('package-managers', () => {
   const manifests = ref<DaidaiManifestSummary[]>([])
   const manifestWarnings = ref<string[]>([])
   const manifestsLoading = ref(false)
+  const manifestsAvailable = ref(false)
 
   const manifestsById = computed<Record<string, DaidaiManifestSummary>>(() => {
     const map: Record<string, DaidaiManifestSummary> = {}
@@ -56,6 +60,34 @@ export const usePackageManagersStore = defineStore('package-managers', () => {
 
     return map
   })
+
+  /**
+   * 清单缺失/读取失败时把 Daidai 解析结果降为不可用，
+   * 避免用户在确认安装后才在任务阶段看到失败。
+   */
+  function applyDaidaiManifestAvailability(
+    item: SoftwareItem,
+    resolution: PackageResolution
+  ): PackageResolution {
+    if (
+      !resolution.ok ||
+      resolution.provider !== 'daidai' ||
+      !manifestsAvailable.value ||
+      manifestsLoading.value ||
+      !isDaidaiPackageRef(resolution.packageRef) ||
+      manifestsById.value[resolution.packageRef.id] !== undefined
+    ) {
+      return resolution
+    }
+
+    return {
+      ok: false,
+      code: 'PACKAGE_UNSUPPORTED',
+      message: `「${item.name}」没有可用的 Daidai 内置清单。`,
+      availableProviders: ['scoop', 'chocolatey'],
+      requestedProvider: 'daidai'
+    }
+  }
 
   const statusById = computed<Partial<Record<PackageProviderId, ProviderStatus>>>(() => {
     const map: Partial<Record<PackageProviderId, ProviderStatus>> = {}
@@ -156,12 +188,14 @@ export const usePackageManagersStore = defineStore('package-managers', () => {
     const api = window.api?.daidai
 
     if (api === undefined) {
+      manifestsAvailable.value = false
       manifests.value = []
       manifestWarnings.value = []
       manifestsLoading.value = false
       return
     }
 
+    manifestsAvailable.value = true
     manifestsLoading.value = true
 
     try {
@@ -195,6 +229,7 @@ export const usePackageManagersStore = defineStore('package-managers', () => {
 
     storageLoading.value = true
     storageError.value = null
+    storageMessage.value = null
 
     try {
       const result = await api.get()
@@ -318,6 +353,8 @@ export const usePackageManagersStore = defineStore('package-managers', () => {
     manifestWarnings,
     manifestsById,
     manifestsLoading,
+    manifestsAvailable,
+    applyDaidaiManifestAvailability,
     statusById,
     installedByItem,
     installedItemCount,
