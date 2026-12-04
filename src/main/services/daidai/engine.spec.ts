@@ -70,7 +70,7 @@ function installerManifest(overrides: Record<string, unknown> = {}): DaidaiManif
   return result.manifest
 }
 
-function fakeDownload(fail = false): DaidaiEngineDependencies['download'] {
+function fakeDownload(fail = false): NonNullable<DaidaiEngineDependencies['download']> {
   return async (options) => {
     if (fail) {
       throw new Error('下载失败')
@@ -80,7 +80,7 @@ function fakeDownload(fail = false): DaidaiEngineDependencies['download'] {
     const tempDir = await mkdtemp(join(tmpdir(), 'daidai-engine-download-'))
 
     return {
-      filePath: join(tempDir, 'package.download'),
+      filePath: join(tempDir, 'package.zip'),
       tempDir,
       bytes: 1024,
       sha256: SHA256
@@ -145,6 +145,28 @@ describe('installDaidaiPackage', () => {
       ])
     )
     expect(await listInstalledDaidaiPackageIds(store)).toEqual(['ninja'])
+  })
+
+  it('下载临时文件保留真实扩展名', async () => {
+    let fileName = ''
+    const download = fakeDownload()
+
+    await installDaidaiPackage({
+      manifest: portableManifest(),
+      storePath: store,
+      dependencies: {
+        download: async (options) => {
+          fileName = options.fileName ?? ''
+          return download(options)
+        },
+        installPortable: async () => ({
+          installPath: join(store, 'ninja', '1.13.2'),
+          executables: ['ninja.exe']
+        })
+      }
+    })
+
+    expect(fileName).toBe('ninja-1.13.2.zip')
   })
 
   it('下载失败或安装器失败不写记录', async () => {

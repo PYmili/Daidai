@@ -34,6 +34,10 @@ describe('validateArchiveEntries', () => {
       '../evil.exe',
       'dir/../../evil.exe',
       'dir/./evil.exe',
+      '.. /evil.exe',
+      'CON',
+      'nul.txt',
+      'dir./evil.exe',
       'bad\u0000name',
       'bad:stream'
     ]) {

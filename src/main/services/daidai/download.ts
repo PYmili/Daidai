@@ -18,6 +18,8 @@ export interface DownloadFileOptions {
   readonly url: string
   readonly sha256: string
   readonly sizeBytes: number
+  /** 临时文件名，必须带真实扩展名（.zip/.exe/.msi）；不能包含路径分隔符。 */
+  readonly fileName?: string
   readonly destinationDir?: string
   readonly fetchImpl?: FetchImplementation
   readonly onProgress?: (progress: DownloadProgress) => void
@@ -70,6 +72,21 @@ function percentOf(downloadedBytes: number, totalBytes: number): number {
   return Math.min(100, Math.floor((downloadedBytes / totalBytes) * 100))
 }
 
+/** 临时文件必须保留真实扩展名，PowerShell 的 Expand-Archive/Start-Process 依赖它。 */
+export function downloadFileName(value: string | undefined): string {
+  if (value === undefined) {
+    return DOWNLOAD_FILE_NAME
+  }
+
+  const trimmed = value.trim()
+
+  if (trimmed === '' || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(trimmed)) {
+    throw new Error('下载文件名无效。')
+  }
+
+  return trimmed
+}
+
 /**
  * 流式下载到临时文件并同时计算 SHA-256；大小或哈希不匹配时删除整个临时目录。
  * 只接受清单内的 HTTPS 地址与 HTTPS 最终地址，信任根始终是 SHA-256。
@@ -83,7 +100,7 @@ export async function downloadVerifiedFile(options: DownloadFileOptions): Promis
 
   const fetchImpl = cloneFetch(options.fetchImpl ?? (await resolveFetchImplementation()))
   const tempDir = await mkdtemp(join(options.destinationDir ?? tmpdir(), 'daidai-download-'))
-  const filePath = join(tempDir, DOWNLOAD_FILE_NAME)
+  const filePath = join(tempDir, downloadFileName(options.fileName))
   const partPath = `${filePath}.part`
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
   const controller = new AbortController()

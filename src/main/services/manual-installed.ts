@@ -32,6 +32,11 @@ export async function readManualInstalledStore(
   try {
     parsed = JSON.parse(raw.replace(/^\uFEFF/, ''))
   } catch {
+    // 损坏文件先备份再继续，避免下次写入静默覆盖用户数据。
+    await rename(
+      manualInstalledFilePath(userDataPath),
+      `${manualInstalledFilePath(userDataPath)}.corrupt-${String(Date.now())}`
+    ).catch(() => {})
     return EMPTY_MANUAL_INSTALLED_STORE
   }
 
@@ -49,7 +54,7 @@ async function writeManualInstalledStore(
 ): Promise<void> {
   const file = manualInstalledFilePath(userDataPath)
   await mkdir(dirname(file), { recursive: true })
-  const tempPath = `${file}.daidai.tmp`
+  const tempPath = `${file}.${String(process.pid)}.${String(Date.now())}.tmp`
   await writeFile(tempPath, serializeManualInstalledStore(store), 'utf8')
   await rename(tempPath, file)
 }

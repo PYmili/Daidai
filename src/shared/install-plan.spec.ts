@@ -111,21 +111,20 @@ describe('buildInstallPlan', () => {
     }
   })
 
-  it('rejects Daidai for unsupported items and invalid versions', () => {
-    const result = buildInstallPlan(
-      [
-        request('git', { provider: 'daidai' }),
-        request('uv', { provider: 'daidai', version: '1.2 && calc' })
-      ],
+  it('rejects Daidai for unsupported items and ignores version pins', () => {
+    const unsupported = buildInstallPlan([request('git', { provider: 'daidai' })], 'auto')
+    expect(unsupported.ok).toBe(false)
+    if (!unsupported.ok) {
+      expect(unsupported.errors.map((error) => error.code)).toEqual(['PACKAGE_UNSUPPORTED'])
+    }
+
+    const pinned = buildInstallPlan(
+      [request('uv', { provider: 'daidai', version: '1.2 && calc' })],
       'auto'
     )
-
-    expect(result.ok).toBe(false)
-    if (!result.ok) {
-      expect(result.errors.map((error) => error.code)).toEqual([
-        'PACKAGE_UNSUPPORTED',
-        'INVALID_VERSION'
-      ])
+    expect(pinned.ok).toBe(true)
+    if (pinned.ok) {
+      expect(pinned.plan[0]?.version).toBeNull()
     }
   })
 })

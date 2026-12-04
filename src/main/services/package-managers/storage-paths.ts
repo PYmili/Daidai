@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
@@ -149,6 +149,10 @@ export async function readStoragePathPreferences(
     const parsed: unknown = JSON.parse(raw.replace(/^\uFEFF/, ''))
     return parseStoragePathPreferences(parsed)
   } catch {
+    await rename(
+      storagePathsFilePath(userDataPath),
+      `${storagePathsFilePath(userDataPath)}.corrupt-${String(Date.now())}`
+    ).catch(() => {})
     return EMPTY_STORAGE_PATH_PREFERENCES
   }
 }
@@ -159,7 +163,7 @@ async function writeStoragePathPreferences(
 ): Promise<void> {
   const file = storagePathsFilePath(userDataPath)
   await mkdir(dirname(file), { recursive: true })
-  const tempPath = `${file}.daidai.tmp`
+  const tempPath = `${file}.${String(process.pid)}.${String(Date.now())}.tmp`
   await writeFile(tempPath, serializeStoragePathPreferences(preferences), 'utf8')
   await rename(tempPath, file)
 }
@@ -589,18 +593,34 @@ async function assertTargetDirectoryUsable(
   const stats = await stat(target).catch(() => null)
 
   if (stats === null) {
-    // 目标尚不存在：允许，创建目录由底座安装/命令负责。
-    return
+    // 机器级目录由提权脚本创建；用户级目录在这里创建并做可写探测。
+    if (field.scope === 'machine') {
+      return
+    }
+
+    await mkdir(target, { recursive: true })
+  } else {
+    if (!stats.isDirectory()) {
+      throw new Error(`目标路径已存在但不是目录：${target}`)
+    }
+
+    if (field.kind === 'root') {
+      const entries = await readdir(target)
+      if (entries.length > 0) {
+        throw new Error(`根目录必须为空或不存在的目录；目标非空：${target}`)
+      }
+    }
   }
 
-  if (!stats.isDirectory()) {
-    throw new Error(`目标路径已存在但不是目录：${target}`)
-  }
+  if (field.scope === 'user') {
+    const probe = join(target, `.daidai-probe-${String(process.pid)}-${String(Date.now())}`)
 
-  if (field.kind === 'root') {
-    const entries = await readdir(target)
-    if (entries.length > 0) {
-      throw new Error(`根目录必须为空或不存在的目录；目标非空：${target}`)
+    try {
+      await writeFile(probe, '', 'utf8')
+    } catch {
+      throw new Error(`目标目录不可写：${target}`)
+    } finally {
+      await rm(probe, { force: true }).catch(() => {})
     }
   }
 }

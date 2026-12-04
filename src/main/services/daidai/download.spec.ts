@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto'
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { downloadVerifiedFile, type DownloadProgress, type FetchImplementation } from './download'
 
@@ -61,6 +61,22 @@ describe('downloadVerifiedFile', () => {
     expect(await readFile(result.filePath)).toEqual(content)
     expect(progress.at(-1)?.percent).toBe(100)
     expect(progress.some((event) => event.downloadedBytes === content.length)).toBe(true)
+  })
+
+  it('使用带真实扩展名的临时文件名', async () => {
+    const content = Buffer.from('zip payload')
+    const fetchImpl: FetchImplementation = async () => fakeResponse(content)
+
+    const result = await downloadVerifiedFile({
+      url: URL,
+      sha256: sha256(content),
+      sizeBytes: content.length,
+      fileName: 'uv-0.13.13.zip',
+      destinationDir: root,
+      fetchImpl
+    })
+
+    expect(basename(result.filePath)).toBe('uv-0.13.13.zip')
   })
 
   it('哈希不匹配时删除临时目录', async () => {

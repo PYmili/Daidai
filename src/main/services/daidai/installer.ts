@@ -10,8 +10,17 @@ function psLiteral(value: string): string {
   return `'${value.replace(/'/g, "''")}'`
 }
 
-function psArray(values: readonly string[]): string {
-  return `@(${values.map(psLiteral).join(', ')})`
+/** Start-Process -ArgumentList 会把数组用空格拼接；含空格的参数必须显式加引号。 */
+function quoteWindowsArgument(value: string): string {
+  if (value === '' || !/[\s"]/u.test(value)) {
+    return value
+  }
+
+  return `"${value.replace(/"/g, '\\"')}"`
+}
+
+function psArgumentList(values: readonly string[]): string {
+  return psLiteral(values.map(quoteWindowsArgument).join(' '))
 }
 
 export type InstallerScriptRunner = (
@@ -73,7 +82,7 @@ export function buildInstallerScript(manifest: DaidaiManifest, installerPath: st
   if (manifest.installerType === 'msi') {
     const argumentsList = ['/i', installerPath, ...silentArgs]
     lines.push(
-      `$process = Start-Process -FilePath 'msiexec.exe' -ArgumentList ${psArray(
+      `$process = Start-Process -FilePath 'msiexec.exe' -ArgumentList ${psArgumentList(
         argumentsList
       )} -Wait -PassThru`
     )
@@ -81,7 +90,7 @@ export function buildInstallerScript(manifest: DaidaiManifest, installerPath: st
     lines.push(
       `$process = Start-Process -FilePath ${psLiteral(
         installerPath
-      )} -ArgumentList ${psArray(silentArgs)} -Wait -PassThru`
+      )} -ArgumentList ${psArgumentList(silentArgs)} -Wait -PassThru`
     )
   }
 

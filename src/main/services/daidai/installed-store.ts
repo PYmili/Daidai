@@ -43,9 +43,10 @@ function enqueue<T>(key: string, task: () => Promise<T>): Promise<T> {
 }
 
 export async function readRecords(storePath: string): Promise<DaidaiInstalledRecord[]> {
+  let raw: string
+
   try {
-    const raw = await readFile(installedStoreFilePath(storePath), 'utf8')
-    return [...parseDaidaiInstalledStore(raw)]
+    raw = await readFile(installedStoreFilePath(storePath), 'utf8')
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
       return []
@@ -53,6 +54,24 @@ export async function readRecords(storePath: string): Promise<DaidaiInstalledRec
 
     throw error
   }
+
+  let parsed: unknown
+
+  try {
+    parsed = JSON.parse(raw.replace(/^\uFEFF/, ''))
+  } catch {
+    throw new Error('installed.json 不是合法 JSON；请备份后删除该文件再试。')
+  }
+
+  if (
+    typeof parsed !== 'object' ||
+    parsed === null ||
+    !Array.isArray((parsed as { packages?: unknown }).packages)
+  ) {
+    throw new Error('installed.json 的格式无效；请备份后删除该文件再试。')
+  }
+
+  return [...parseDaidaiInstalledStore(raw)]
 }
 
 async function writeRecords(

@@ -94,7 +94,18 @@ export function isSafeArchiveEntryName(name: string): boolean {
       continue
     }
 
-    if (segment === '.' || segment === '..') {
+    // Windows 会去掉段尾的点和空格，可能让 `.. ` 归一化成 `..`，也可能造成同名覆盖。
+    if (/[. ]$/.test(segment)) {
+      return false
+    }
+
+    const normalizedSegment = segment.replace(/[. ]+$/, '')
+
+    if (normalizedSegment === '' || normalizedSegment === '..') {
+      return false
+    }
+
+    if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i.test(normalizedSegment)) {
       return false
     }
 

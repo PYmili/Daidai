@@ -49,12 +49,12 @@ describe('buildInstallerScript', () => {
     const script = buildInstallerScript(manifest(), INSTALLER_PATH)
 
     expect(script).toContain(
-      `Start-Process -FilePath 'C:\\Temp\\7z2606-x64.exe' -ArgumentList @('/S') -Wait -PassThru`
+      `Start-Process -FilePath 'C:\\Temp\\7z2606-x64.exe' -ArgumentList '/S' -Wait -PassThru`
     )
     expect(script).toContain('exit $process.ExitCode')
   })
 
-  it('构造 MSI msiexec 脚本并使用参数数组', () => {
+  it('构造 MSI msiexec 脚本并引用含空格的安装包路径', () => {
     const script = buildInstallerScript(
       manifest({
         id: 'cmake',
@@ -62,11 +62,11 @@ describe('buildInstallerScript', () => {
         silentArgs: ['/qn', '/norestart', 'ALLUSERS=1'],
         url: 'https://cmake.org/files/v4.5/cmake-4.5.1-windows-x86_64.msi'
       }),
-      'C:\\Temp\\cmake.msi'
+      'C:\\Temp Folder\\cmake.msi'
     )
 
     expect(script).toContain(
-      `Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/i', 'C:\\Temp\\cmake.msi', '/qn', '/norestart', 'ALLUSERS=1') -Wait -PassThru`
+      `Start-Process -FilePath 'msiexec.exe' -ArgumentList '/i "C:\\Temp Folder\\cmake.msi" /qn /norestart ALLUSERS=1' -Wait -PassThru`
     )
   })
 

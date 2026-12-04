@@ -61,16 +61,6 @@ export function buildInstallPlan(
       continue
     }
 
-    const version = validateVersion(request.settings.version)
-    if (!version.ok) {
-      errors.push({
-        itemId: item.id,
-        code: 'INVALID_VERSION',
-        message: `「${item.name}」的版本无效：${version.message ?? '未知错误'}`
-      })
-      continue
-    }
-
     const resolution = resolveSoftware(item, request.settings, preference)
 
     if (!resolution.ok) {
@@ -83,6 +73,24 @@ export function buildInstallPlan(
     }
 
     const provider = resolution.provider
+    // Daidai 版本由清单固定；用户留下的旧版本号不参与安装计划。
+    let versionValue: string | null = null
+
+    if (provider !== 'daidai') {
+      const version = validateVersion(request.settings.version)
+
+      if (!version.ok) {
+        errors.push({
+          itemId: item.id,
+          code: 'INVALID_VERSION',
+          message: `「${item.name}」的版本无效：${version.message ?? '未知错误'}`
+        })
+        continue
+      }
+
+      versionValue = version.value
+    }
+
     // Daidai 的机器级/用户级由清单引用声明；Chocolatey 固定 global，Scoop 沿用用户选择。
     const scope =
       provider === 'daidai' && isDaidaiPackageRef(resolution.packageRef)
@@ -96,7 +104,7 @@ export function buildInstallPlan(
       item,
       provider,
       packageRef: resolution.packageRef,
-      version: version.value,
+      version: versionValue,
       scope,
       requiresElevation:
         packageRefRequiresElevation(provider, resolution.packageRef) ||

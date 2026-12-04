@@ -98,10 +98,14 @@ export async function installDaidaiPackage(
 
   try {
     emit('preparing', `准备下载 ${manifest.name} ${manifest.version}`, 0)
+    const extension =
+      manifest.strategy === 'portable' ? 'zip' : manifest.installerType === 'msi' ? 'msi' : 'exe'
+
     downloaded = await download({
       url: manifest.url,
       sha256: manifest.sha256,
       sizeBytes: manifest.sizeBytes,
+      fileName: `${manifest.id}-${manifest.version}.${extension}`,
       onProgress: (progress) => {
         emit('downloading', `下载 ${manifest.name}：${String(progress.percent)}%`, progress.percent)
       }

@@ -163,7 +163,7 @@ describe('Daidai install execution', () => {
 
     await expect(
       runDaidaiInstall(
-        daidaiPlan('9.9.9'),
+        { ...daidaiPlan(), version: '9.9.9' },
         DAIDAI_CONTEXT,
         collectProgress([]),
         'job-12345678',

@@ -51,11 +51,12 @@ describe('installed store', () => {
     }
   })
 
-  it('文件不存在或损坏时返回空记录', async () => {
+  it('文件不存在时返回空记录，损坏时拒绝覆盖', async () => {
     expect(await readRecords(store)).toEqual([])
 
     await writeFile(installedStoreFilePath(store), '{ broken', 'utf8')
-    expect(await readRecords(store)).toEqual([])
+    await expect(readRecords(store)).rejects.toThrow('不是合法 JSON')
+    expect(await readFile(installedStoreFilePath(store), 'utf8')).toBe('{ broken')
   })
 
   it('原子写入 version 1 存储并保留记录字段', async () => {
