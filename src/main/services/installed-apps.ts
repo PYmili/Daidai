@@ -27,10 +27,20 @@ export interface StartMenuEntry {
   readonly target: string
 }
 
+export interface AppxEntry {
+  readonly name: string
+  readonly version: string | null
+  readonly installLocation: string | null
+  readonly publisher: string | null
+  readonly publisherDisplayName: string | null
+  readonly packageFullName: string | null
+}
+
 export interface WindowsInventory {
   readonly uninstall: readonly UninstallEntry[]
   readonly appPaths: readonly AppPathEntry[]
   readonly startMenu: readonly StartMenuEntry[]
+  readonly appx: readonly AppxEntry[]
 }
 
 export interface WindowsInventoryResult {
@@ -53,6 +63,7 @@ export interface DetectWindowsSoftwareOptions {
 const MAX_UNINSTALL_ENTRIES = 2000
 const MAX_APP_PATH_ENTRIES = 2000
 const MAX_START_MENU_ENTRIES = 3000
+const MAX_APPX_ENTRIES = 5000
 const MAX_EVIDENCE_PER_ITEM = 6
 
 const EXECUTABLE_EXTENSIONS = new Set(['.exe', '.com', '.bat', '.cmd'])
@@ -66,12 +77,13 @@ const IGNORED_SHORTCUT_TARGETS = new Set([
 export const EMPTY_WINDOWS_INVENTORY: WindowsInventory = {
   uninstall: [],
   appPaths: [],
-  startMenu: []
+  startMenu: [],
+  appx: []
 }
 
 /**
- * 固定只读脚本：一次查询卸载注册表、App Paths 与开始菜单快捷方式目标。
- * 单个注册表项或快捷方式失败不影响其他条目。
+ * 固定只读脚本：一次查询卸载注册表、App Paths、开始菜单快捷方式目标与当前用户 Appx 包。
+ * 单个注册表项、快捷方式或包失败不影响其他条目。
  */
 const WINDOWS_INVENTORY_SCRIPT = String.raw`
 $ErrorActionPreference = 'SilentlyContinue'
@@ -159,10 +171,24 @@ foreach ($menuRoot in $menuRoots) {
   }
 }
 
+# 当前用户的 Appx/MSIX 包；-AllUsers 需要管理员，不使用。
+# Version 是 System.Version，ConvertTo-Json 会展开为对象，先转成字符串。
+$appx = @(
+  Get-AppxPackage -PackageTypeFilter Main |
+    Where-Object { -not $_.IsFramework -and -not $_.IsResourcePackage } |
+    Select-Object @{ Name = 'name'; Expression = { [string]$_.Name } },
+      @{ Name = 'version'; Expression = { if ($null -eq $_.Version) { $null } else { [string]$_.Version } } },
+      @{ Name = 'installLocation'; Expression = { $_.InstallLocation } },
+      @{ Name = 'publisher'; Expression = { $_.Publisher } },
+      @{ Name = 'publisherDisplayName'; Expression = { $_.PublisherDisplayName } },
+      @{ Name = 'packageFullName'; Expression = { $_.PackageFullName } }
+)
+
 [pscustomobject]@{
   uninstall = @($uninstall)
   appPaths = @($appPaths)
   startMenu = @($startMenu)
+  appx = @($appx)
 } | ConvertTo-Json -Compress -Depth 5
 `
 
@@ -317,6 +343,49 @@ function parseStartMenu(value: unknown): StartMenuEntry[] {
   return result
 }
 
+function parseAppxEntries(value: unknown): AppxEntry[] {
+  const result: AppxEntry[] = []
+  const seen = new Set<string>()
+
+  for (const entry of entries(value)) {
+    if (result.length >= MAX_APPX_ENTRIES) {
+      break
+    }
+
+    if (!isRecord(entry)) {
+      continue
+    }
+
+    const name = textOrNull(entry.name)
+    if (name === null) {
+      continue
+    }
+
+    const version = textOrNull(entry.version)
+    const installLocation = textOrNull(entry.installLocation)
+    const publisher = textOrNull(entry.publisher)
+    const publisherDisplayName = textOrNull(entry.publisherDisplayName)
+    const packageFullName = textOrNull(entry.packageFullName)
+    const key = dedupeKey([name, version ?? '', installLocation ?? '', packageFullName ?? ''])
+
+    if (seen.has(key)) {
+      continue
+    }
+
+    seen.add(key)
+    result.push({
+      name,
+      version,
+      installLocation,
+      publisher,
+      publisherDisplayName,
+      packageFullName
+    })
+  }
+
+  return result
+}
+
 /** 解析 PowerShell/夹具输出的 JSON；BOM、单对象与空输入都安全。 */
 export function parseWindowsInventory(raw: string): WindowsInventory {
   const text = raw.replace(/^\uFEFF/, '').trim()
@@ -334,7 +403,8 @@ export function parseWindowsInventory(raw: string): WindowsInventory {
   return {
     uninstall: parseUninstallEntries(parsed.uninstall),
     appPaths: parseAppPaths(parsed.appPaths),
-    startMenu: parseStartMenu(parsed.startMenu)
+    startMenu: parseStartMenu(parsed.startMenu),
+    appx: parseAppxEntries(parsed.appx)
   }
 }
 
@@ -362,7 +432,7 @@ export async function readWindowsInventory(): Promise<WindowsInventoryResult> {
   let output: string
 
   try {
-    output = await runPowerShellCommand(WINDOWS_INVENTORY_SCRIPT)
+    output = await runPowerShellCommand(WINDOWS_INVENTORY_SCRIPT, 30_000)
   } catch {
     return {
       inventory: EMPTY_WINDOWS_INVENTORY,
@@ -438,6 +508,21 @@ function lower(value: string): string {
   return value.toLocaleLowerCase('en-US')
 }
 
+/** Appx 包名精确匹配或前缀匹配；入参已统一小写。 */
+function matchesAppxPackage(
+  name: string,
+  exactNames: readonly string[],
+  prefixes: readonly string[]
+): boolean {
+  const candidate = lower(name)
+
+  if (exactNames.includes(candidate)) {
+    return true
+  }
+
+  return prefixes.some((prefix) => prefix !== '' && candidate.startsWith(prefix))
+}
+
 function isIgnoredShortcutTarget(target: string): boolean {
   const base = lower(windowsBasename(target))
 
@@ -468,6 +553,8 @@ export function detectWindowsSoftware(
   for (const item of catalog) {
     const rule = detectionRuleFor(item)
     const executables = rule.executables.map(lower)
+    const appxNames = rule.appxNames.map(lower)
+    const appxPrefixes = rule.appxPrefixes.map(lower)
     const evidence: DetectionEvidence[] = []
 
     for (const entry of inventory.appPaths) {
@@ -531,6 +618,25 @@ export function detectWindowsSoftware(
         path: existingPath,
         detail: entry.publisher
       })
+    }
+
+    if (appxNames.length > 0 || appxPrefixes.length > 0) {
+      for (const entry of inventory.appx) {
+        if (!matchesAppxPackage(entry.name, appxNames, appxPrefixes)) {
+          continue
+        }
+
+        // InstallLocation 通常在 C:\Program Files\WindowsApps，普通用户无读取权限；
+        // 枚举到包本身即证据，不做 fileExists 校验。
+        evidence.push({
+          source: 'appx',
+          provider: null,
+          name: entry.name,
+          version: entry.version,
+          path: entry.installLocation,
+          detail: entry.publisherDisplayName
+        })
+      }
     }
 
     for (const entry of inventory.startMenu) {

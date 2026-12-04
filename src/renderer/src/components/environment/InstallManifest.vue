@@ -2,10 +2,12 @@
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import { ChevronRight, Lock, X } from 'lucide-vue-next'
-import type { PackageProviderId } from '@shared/package-managers'
+import { isDaidaiPackageRef, type PackageProviderId } from '@shared/package-managers'
 import { useEnvironmentStore } from '@/stores/environment'
+import { usePackageManagersStore } from '@/stores/package-managers'
 
 const store = useEnvironmentStore()
+const managerStore = usePackageManagersStore()
 
 const PROVIDER_LABELS: Record<PackageProviderId, string> = {
   scoop: 'Scoop',
@@ -25,14 +27,24 @@ function scopeText(entry: (typeof store.selectedEntries)[number]): string {
     return '—'
   }
 
-  return entry.resolution.provider === 'chocolatey'
-    ? '机器级'
-    : entry.settings.scope === 'global'
-      ? '全局'
-      : '用户级'
+  if (entry.resolution.provider === 'chocolatey') {
+    return '机器级'
+  }
+
+  if (entry.resolution.provider === 'daidai' && isDaidaiPackageRef(entry.resolution.packageRef)) {
+    return entry.resolution.packageRef.scope === 'machine' ? '机器级' : '用户级'
+  }
+
+  return entry.settings.scope === 'global' ? '全局' : '用户级'
 }
 
 function versionText(entry: (typeof store.selectedEntries)[number]): string {
+  if (entry.resolution.ok && entry.resolution.provider === 'daidai') {
+    const ref = entry.item.packages.daidai
+    const version = ref === undefined ? undefined : managerStore.manifestsById[ref.id]?.version
+    return version ?? '清单版本'
+  }
+
   return entry.settings.version.trim() === '' ? '最新版' : entry.settings.version.trim()
 }
 </script>

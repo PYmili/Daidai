@@ -1,14 +1,14 @@
 import type { SoftwareItem } from './catalog'
 import {
-  type AutoProviderId,
   type InstallScope,
   type PackageCandidate,
   type PackageManagerPreference,
+  type PackageProviderId,
   type PackageResolution
 } from './package-managers'
 import { resolvePackageProvider } from './package-resolution'
 
-export const SOFTWARE_PROVIDER_CHOICES = ['auto', 'scoop', 'chocolatey'] as const
+export const SOFTWARE_PROVIDER_CHOICES = ['auto', 'scoop', 'chocolatey', 'daidai'] as const
 
 export type SoftwareProviderChoice = (typeof SOFTWARE_PROVIDER_CHOICES)[number]
 
@@ -51,7 +51,7 @@ export function validateVersion(raw: string): VersionValidation {
 }
 
 export function isSoftwareProviderChoice(value: unknown): value is SoftwareProviderChoice {
-  return value === 'auto' || value === 'scoop' || value === 'chocolatey'
+  return value === 'auto' || value === 'scoop' || value === 'chocolatey' || value === 'daidai'
 }
 
 export function isInstallScope(value: unknown): value is InstallScope {
@@ -75,7 +75,7 @@ export function settingsToCandidate(
   item: SoftwareItem,
   settings: SoftwareSettings
 ): PackageCandidate {
-  const providerOverride: AutoProviderId | undefined =
+  const providerOverride: PackageProviderId | undefined =
     settings.provider === 'auto' ? undefined : settings.provider
 
   return providerOverride === undefined ? item : { ...item, providerOverride }
@@ -95,21 +95,27 @@ export function resolveSoftware(
   return resolution
 }
 
-export function effectiveScope(
-  provider: AutoProviderId | 'daidai',
-  scope: InstallScope
-): InstallScope {
-  if (provider === 'chocolatey' || provider === 'daidai') {
+export function effectiveScope(provider: PackageProviderId, scope: InstallScope): InstallScope {
+  // Chocolatey 固定机器级；Daidai 的实际范围由清单引用声明，安装计划按 ref 单独映射。
+  if (provider === 'chocolatey') {
     return 'global'
   }
 
   return scope
 }
 
+export interface InstallPathPreviewOptions {
+  /** Daidai 数据目录（通常是 userData/packages）；未提供时使用占位路径。 */
+  readonly daidaiStorePath?: string
+  /** 请求的版本；为空时使用 `<版本>` 占位。 */
+  readonly daidaiVersion?: string
+}
+
 export function installPathPreview(
   item: SoftwareItem,
   settings: SoftwareSettings,
-  provider: AutoProviderId | 'daidai'
+  provider: PackageProviderId,
+  options: InstallPathPreviewOptions = {}
 ): string {
   const ref = item.packages[provider]
   const packageId = ref?.id ?? item.id
@@ -119,7 +125,15 @@ export function installPathPreview(
   }
 
   if (provider === 'daidai') {
-    return 'Daidai 直装引擎尚未接入'
+    const daidaiRef = item.packages.daidai
+    const version = options.daidaiVersion?.trim() || '<版本>'
+
+    if (daidaiRef?.strategy === 'installer') {
+      return '由 Daidai 安装器决定（通常位于 C:\\Program Files）'
+    }
+
+    const root = options.daidaiStorePath?.trim() || '%APPDATA%\\Daidai\\packages'
+    return `${root}\\${packageId}\\${version}`
   }
 
   return settings.scope === 'global'

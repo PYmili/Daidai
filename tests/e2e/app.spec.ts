@@ -1,3 +1,4 @@
+import { dirname, join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
 
@@ -28,6 +29,12 @@ async function navigateHash(page: Page, hash: string): Promise<void> {
   await page.evaluate((target: string) => {
     window.location.hash = target
   }, hash)
+}
+
+async function enableDaidaiPreference(window: Page): Promise<void> {
+  await navigate(window, '设置')
+  await window.getByTestId('preference-daidai').click()
+  await expect(window.getByTestId('preference-daidai')).toHaveAttribute('aria-pressed', 'true')
 }
 
 async function settle(window: Page): Promise<void> {
@@ -101,20 +108,111 @@ test.describe('Daidai 真实环境功能', () => {
     await expect(dialog).toBeHidden()
   })
 
-  test('设置页显示真实底座状态并保持 Daidai 只读', async ({ window }) => {
+  test('设置页显示真实底座状态与 Daidai 内置清单', async ({ window }) => {
     await waitForScan(window)
     await navigate(window, '设置')
 
     await expect(window.getByRole('heading', { name: '设置' })).toBeVisible()
     await expect(window.getByRole('heading', { name: '包管理底座' })).toBeVisible()
-    await expect(window.getByTestId('provider-daidai-status')).toContainText('内置')
+    await expect(window.getByTestId('provider-daidai-status')).toContainText(/内置 · \d+ 个清单/)
     await expect(window.getByTestId('provider-scoop-status')).toContainText(
       /已安装|未安装|检测异常|尚未检测/
     )
     await expect(window.getByTestId('provider-chocolatey-status')).toContainText(
       /已安装|未安装|检测异常|尚未检测/
     )
+
+    const manifests = window.getByTestId('daidai-manifests')
+    await expect(manifests).toContainText('7-Zip')
+    await expect(manifests).toContainText('26.06')
+    await expect(manifests).toContainText('CMake')
+    await expect(manifests).toContainText('uv')
+    await expect(manifests).toContainText('Ninja')
+    await expect(manifests).toContainText('Node.js')
+    await expect(manifests.locator('li')).toHaveCount(5)
+
     await expect(window.getByTestId('preference-auto')).toHaveAttribute('aria-pressed', 'true')
+    await expect(window.getByTestId('preference-daidai')).toBeEnabled()
+    await window.getByTestId('preference-daidai').click()
+    await expect(window.getByTestId('preference-daidai')).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  test('Daidai 偏好下逐项选择内置清单并显示安装确认', async ({ window }) => {
+    await waitForScan(window)
+    await enableDaidaiPreference(window)
+    await navigate(window, '环境配置')
+    await expect(window.getByText(/当前偏好为 Daidai/)).toBeVisible()
+
+    await searchSoftware(window, '7-Zip')
+    const row = window.getByTestId('software-7zip')
+    await expect(row).toContainText('Daidai')
+    await expect(row).toContainText('机器级')
+
+    await window.getByRole('button', { name: '设置 7-Zip' }).click()
+    const dialog = window.getByRole('dialog')
+    await dialog.getByLabel('安装底座').selectOption('daidai')
+    await expect(dialog.getByText('26.06').first()).toBeVisible()
+    await expect(dialog.getByText('机器级').first()).toBeVisible()
+    await expect(dialog.getByText(/由 Daidai 安装器决定/)).toBeVisible()
+    await expect(dialog.getByLabel('版本')).toBeDisabled()
+    await dialog.getByRole('button', { name: '保存', exact: true }).click()
+    await expect(dialog).toBeHidden()
+
+    const checkbox = row.getByRole('checkbox')
+    await expect(checkbox).toBeEnabled()
+    await checkbox.click()
+    await window.getByRole('button', { name: '开始安装（1）' }).click()
+
+    const confirm = window.getByRole('dialog')
+    await expect(confirm.getByRole('heading', { name: '确认安装' })).toBeVisible()
+    await expect(confirm).toContainText('Daidai')
+    await expect(confirm).toContainText('26.06')
+    await expect(confirm).toContainText('机器级')
+    await confirm.getByRole('button', { name: '取消', exact: true }).click()
+    await expect(confirm).toBeHidden()
+  })
+
+  test('Daidai 偏好下没有内置清单的软件显示不可用', async ({ window }) => {
+    await waitForScan(window)
+    await enableDaidaiPreference(window)
+    await navigate(window, '环境配置')
+    await searchSoftware(window, 'Zig')
+
+    const row = window.getByTestId('software-zig')
+    await expect(row).toContainText('不可用')
+  })
+
+  test('设置页读取并保存安装位置，非法路径不写入', async ({ app, window }) => {
+    await waitForScan(window)
+    await navigate(window, '设置')
+
+    await expect(window.getByRole('heading', { name: '安装位置' })).toBeVisible()
+
+    const scoopField = window.getByTestId('storage-scoopRoot')
+    await expect(scoopField).toBeVisible()
+    await expect(scoopField).toContainText('环境变量')
+
+    const input = scoopField.getByLabel('Scoop 用户根目录', { exact: true })
+    await input.fill('relative\\scoop')
+    await scoopField.getByRole('button', { name: '应用 Scoop 用户根目录' }).click()
+    await expect(scoopField.getByRole('alert')).toContainText(/绝对路径/)
+
+    const userDataPath = await app.evaluate(({ app: electronApp }) =>
+      electronApp.getPath('userData')
+    )
+    const target = join(dirname(userDataPath), 'Tools', 'CustomScoop')
+
+    await input.fill(target)
+    await scoopField.getByRole('button', { name: '应用 Scoop 用户根目录' }).click()
+    await expect(window.getByText('已保存', { exact: true })).toBeVisible()
+    await expect(scoopField).toContainText('自定义')
+    await expect(input).toHaveValue(target)
+
+    await navigate(window, '环境配置')
+    await navigate(window, '设置')
+    await expect(
+      window.getByTestId('storage-scoopRoot').getByLabel('Scoop 用户根目录', { exact: true })
+    ).toHaveValue(target)
   })
 
   test('镜像源在临时用户目录中写入并恢复', async ({ window }) => {
@@ -362,6 +460,88 @@ test.describe('已安装软件多来源检测', () => {
       })
     ).toBe(false)
     await expect(window.getByTestId('software-postman')).toBeVisible()
+  })
+})
+
+test.describe('Microsoft Store / Appx 检测', () => {
+  test.use({
+    detection: {
+      appx: [
+        {
+          name: 'Microsoft.WindowsTerminal',
+          version: '1.21.2911.0',
+          installLocation: '__E2E_ROOT__\\Fake\\WindowsApps\\Microsoft.WindowsTerminal',
+          publisher: 'CN=Microsoft Corporation',
+          publisherDisplayName: 'Microsoft Corporation',
+          packageFullName: 'Microsoft.WindowsTerminal_1.21.2911.0_x64__8wekyb3d8bbwe'
+        }
+      ]
+    }
+  })
+
+  test('Appx 命中的软件显示 Store 来源、版本与包名', async ({ window }) => {
+    await waitForScan(window)
+    await searchSoftware(window, 'Windows Terminal')
+
+    const row = window.getByTestId('software-windows-terminal')
+    await expect(row).toContainText('已安装 · Microsoft Store / Appx')
+    await expect(row).toContainText('1.21.2911.0')
+    await expect(row.getByRole('checkbox')).toBeDisabled()
+
+    await window.getByRole('button', { name: '设置 Windows Terminal' }).click()
+    const dialog = window.getByRole('dialog')
+    await expect(dialog.getByRole('heading', { name: 'Windows Terminal' })).toBeVisible()
+
+    const evidenceButton = dialog.getByRole('button', { name: /检测依据（1）/ })
+    await expect(evidenceButton).toBeVisible()
+    await evidenceButton.click()
+
+    const panel = dialog.getByRole('region')
+    await expect(panel).toContainText('Microsoft Store / Appx')
+    await expect(panel).toContainText('Microsoft.WindowsTerminal')
+    await expect(panel).toContainText('1.21.2911.0')
+  })
+})
+
+test.describe('便携版 / 绿色版手动标记', () => {
+  test('可手动标记、重载后保留并取消', async ({ window }) => {
+    await waitForScan(window)
+    await searchSoftware(window, 'Zig')
+
+    const row = window.getByTestId('software-zig')
+    await expect(row).toContainText('未安装')
+    await expect(row.getByRole('checkbox')).toBeEnabled()
+
+    await window.getByRole('button', { name: '设置 Zig' }).click()
+    const dialog = window.getByRole('dialog')
+    await expect(dialog.getByText('便携版 / 绿色版')).toBeVisible()
+
+    await dialog.getByRole('button', { name: '标记为已安装' }).click()
+    await expect(dialog.getByText('已手动标记', { exact: true })).toBeVisible()
+    await expect(dialog.getByRole('button', { name: '取消手动标记' })).toBeVisible()
+    await expect(dialog.getByRole('button', { name: '升级', exact: true })).toHaveCount(0)
+    await expect(dialog.getByRole('button', { name: '卸载', exact: true })).toHaveCount(0)
+
+    await dialog.getByRole('button', { name: '取消', exact: true }).click()
+    await expect(dialog).toBeHidden()
+    await expect(row).toContainText('已安装 · 手动标记')
+    await expect(row.getByRole('checkbox')).toBeDisabled()
+
+    await window.reload()
+    await waitForScan(window)
+    await searchSoftware(window, 'Zig')
+
+    const reloadedRow = window.getByTestId('software-zig')
+    await expect(reloadedRow).toContainText('已安装 · 手动标记')
+    await expect(reloadedRow.getByRole('checkbox')).toBeDisabled()
+
+    await window.getByRole('button', { name: '设置 Zig' }).click()
+    const reopened = window.getByRole('dialog')
+    await reopened.getByRole('button', { name: '取消手动标记' }).click()
+    await expect(reopened.getByRole('button', { name: '标记为已安装' })).toBeVisible()
+    await reopened.getByRole('button', { name: '取消', exact: true }).click()
+    await expect(reloadedRow).toContainText('未安装')
+    await expect(reloadedRow.getByRole('checkbox')).toBeEnabled()
   })
 })
 

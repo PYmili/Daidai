@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "cmake",
+  "name": "CMake",
+  "version": "4.5.1",
+  "strategy": "installer",
+  "installerType": "msi",
+  "scope": "machine",
+  "arch": "x64",
+  "url": "https://cmake.org/files/v4.5/cmake-4.5.1-windows-x86_64.msi",
+  "sha256": "0041a25845bc8c399b42d20f836616cb0b7020a8605348c089563bbc0c023356",
+  "sizeBytes": 40579072,
+  "silentArgs": ["/qn", "/norestart", "ALLUSERS=1", "ADD_CMAKE_TO_PATH=System"]
+}

@@ -7,6 +7,8 @@ import {
   DETECTION_RULES,
   containsNameToken,
   detectionRuleFor,
+  detectionSourceDescription,
+  detectionSourceLabel,
   detectionSourcePriority,
   matchesDetectedName,
   matchesDetectedPublisher,
@@ -211,14 +213,36 @@ describe('detection rules', () => {
     expect(ruleFor('node-current').executables).toEqual([])
   })
 
+  it('configures Appx package mappings for verified catalog items', () => {
+    expect(ruleFor('windows-terminal').appxNames).toEqual(['Microsoft.WindowsTerminal'])
+    expect(ruleFor('powershell').appxNames).toEqual(['Microsoft.PowerShell'])
+    expect(ruleFor('vscode').appxNames).toEqual(['Microsoft.VisualStudioCode'])
+    expect(ruleFor('python').appxPrefixes).toEqual(['PythonSoftwareFoundation.Python.'])
+    expect(ruleFor('sqlite').appxNames).toEqual([])
+    expect(ruleFor('sqlite').appxPrefixes).toEqual([])
+  })
+
+  it('labels Appx evidence as the current user store packages', () => {
+    expect(detectionSourceLabel('appx')).toBe('Microsoft Store / Appx')
+    expect(detectionSourceDescription('appx')).toBe('当前用户的 Appx/MSIX 包')
+  })
+
+  it('labels manual evidence as a user confirmation', () => {
+    expect(detectionSourceLabel('manual')).toBe('手动标记')
+    expect(detectionSourceDescription('manual')).toBe('用户在 Daidai 中手动确认')
+    expect(detectionSourcePriority('manual')).toBeGreaterThan(detectionSourcePriority('known-path'))
+  })
+
   it('orders sources from most to least authoritative', () => {
     const sources = [
       'package-manager',
       'uninstall-registry',
       'app-paths',
       'executable',
+      'appx',
       'start-menu',
-      'known-path'
+      'known-path',
+      'manual'
     ] as const
     const priorities = sources.map((source) => detectionSourcePriority(source))
 

@@ -75,12 +75,56 @@ describe('buildInstallPlan', () => {
     }
   })
 
-  it('rejects Daidai-preference plans because the engine is not available', () => {
-    const result = buildInstallPlan([request('git')], 'daidai')
+  it('plans Daidai portable installs from the ref scope without elevation', () => {
+    const result = buildInstallPlan([request('uv', { provider: 'daidai' })], 'auto')
 
-    expect(result.ok).toBe(false)
-    if (!result.ok) {
-      expect(result.errors[0]?.code).toBe('PACKAGE_UNSUPPORTED')
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.plan[0]?.provider).toBe('daidai')
+      expect(result.plan[0]?.packageRef).toEqual({
+        id: 'uv',
+        strategy: 'portable',
+        scope: 'user'
+      })
+      expect(result.plan[0]?.scope).toBe('user')
+      expect(result.plan[0]?.requiresElevation).toBe(false)
+    }
+  })
+
+  it('plans Daidai machine installers as global with elevation', () => {
+    const result = buildInstallPlan([request('7zip', { provider: 'daidai' })], 'auto')
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.plan[0]?.provider).toBe('daidai')
+      expect(result.plan[0]?.scope).toBe('global')
+      expect(result.plan[0]?.requiresElevation).toBe(true)
+    }
+  })
+
+  it('never selects Daidai in auto mode', () => {
+    const result = buildInstallPlan([request('uv')], 'auto')
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.plan[0]?.provider).toBe('scoop')
+    }
+  })
+
+  it('rejects Daidai for unsupported items and ignores version pins', () => {
+    const unsupported = buildInstallPlan([request('git', { provider: 'daidai' })], 'auto')
+    expect(unsupported.ok).toBe(false)
+    if (!unsupported.ok) {
+      expect(unsupported.errors.map((error) => error.code)).toEqual(['PACKAGE_UNSUPPORTED'])
+    }
+
+    const pinned = buildInstallPlan(
+      [request('uv', { provider: 'daidai', version: '1.2 && calc' })],
+      'auto'
+    )
+    expect(pinned.ok).toBe(true)
+    if (pinned.ok) {
+      expect(pinned.plan[0]?.version).toBeNull()
     }
   })
 })

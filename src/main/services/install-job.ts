@@ -15,7 +15,9 @@ import type {
 import { isJobId } from '@shared/install-job'
 import {
   isAutoProviderId,
+  isDaidaiPackageRef,
   isPackageManagerPreference,
+  isPackageProviderId,
   type AutoProviderId,
   type InstallScope,
   type PackageRef,
@@ -23,6 +25,15 @@ import {
 } from '@shared/package-managers'
 import { normalizeSoftwareSettings } from '@shared/software-settings'
 import { bootstrapProgressEvent, bootstrapProvider } from './bootstrap'
+import {
+  getInstalledRecord,
+  installDaidaiPackage,
+  uninstallDaidaiPackage,
+  upgradeDaidaiPackage,
+  type DaidaiEnginePhase,
+  type DaidaiEngineProgress
+} from './daidai/engine'
+import { ensureDaidaiManifestStore, findManifest } from './daidai/manifest-store'
 import { runPowerShellScript } from './elevation'
 import {
   detectPackageManagers,
@@ -38,11 +49,16 @@ import {
 import {
   CommandExecutionError,
   refreshProcessPath,
-  runCommand,
+  runChocolatey,
   runScoop,
   runScoopStreaming,
   toErrorMessage
 } from './package-managers/command'
+import {
+  currentStoragePathPreferences,
+  currentStoragePaths,
+  ensureStoragePaths
+} from './package-managers/storage-paths'
 import {
   buildScoopBucketAddArgs,
   buildScoopInfoArgs,
@@ -138,8 +154,8 @@ export function parsePackageActionRequest(input: unknown): ParsedActionRequest {
     return { ok: false, message: '缺少软件 ID。' }
   }
 
-  if (!isAutoProviderId(input.provider)) {
-    return { ok: false, message: '底座必须是 Scoop 或 Chocolatey。' }
+  if (!isPackageProviderId(input.provider)) {
+    return { ok: false, message: '底座必须是 Scoop、Chocolatey 或 Daidai。' }
   }
 
   return {
@@ -218,7 +234,7 @@ function psArray(values: readonly string[]): string {
  * 全局应用在 %ProgramData%\\scoop\\apps（或 SCOOP_GLOBAL），否则按用户级处理。
  */
 export function detectScoopInstalledScope(ref: PackageRef): InstallScope {
-  const globalRoot = process.env.SCOOP_GLOBAL ?? 'C:\\ProgramData\\scoop'
+  const globalRoot = currentStoragePaths().scoopGlobalRoot
   return existsSync(join(globalRoot, 'apps', ref.id)) ? 'global' : 'user'
 }
 
@@ -304,13 +320,27 @@ async function verifyPackageExists(plan: InstallPlanItem): Promise<void> {
     return
   }
 
-  await runCommand('choco', buildChocolateyInfoArgs(plan.packageRef), INFO_TIMEOUT_MS)
+  await runChocolatey(buildChocolateyInfoArgs(plan.packageRef), INFO_TIMEOUT_MS)
 }
 
 async function verifyInstalled(
   plan: InstallPlanItem,
   context: PackageManagerDetectionContext
 ): Promise<boolean> {
+  if (plan.provider === 'daidai') {
+    if (!isDaidaiPackageRef(plan.packageRef)) {
+      return false
+    }
+
+    const record = await getInstalledRecord(context.daidaiStorePath, plan.packageRef.id)
+
+    if (record === null) {
+      return false
+    }
+
+    return plan.version === null || record.version === plan.version
+  }
+
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const list = await listInstalledPackages(plan.provider, context)
     const found = list.packages.some(
@@ -325,6 +355,145 @@ async function verifyInstalled(
   }
 
   return false
+}
+
+function daidaiProgressPhase(phase: DaidaiEnginePhase): InstallPhase {
+  switch (phase) {
+    case 'preparing':
+      return 'preparing'
+    case 'verifying':
+      return 'verifying'
+    default:
+      return 'running'
+  }
+}
+
+function daidaiProgressMessage(progress: DaidaiEngineProgress): string {
+  if (progress.percent === null) {
+    return progress.message
+  }
+
+  const percent = `${String(progress.percent)}%`
+  return progress.message.includes(percent) ? progress.message : `${progress.message}（${percent}）`
+}
+
+export interface DaidaiInstallOutcome {
+  readonly status: InstallJobItemResult['status']
+  readonly message: string
+  readonly output: string
+  readonly version: string | null
+}
+
+/**
+ * 按目录声明的 Daidai 引用加载内置清单并调用直装引擎。
+ * 清单缺失、版本锁定不一致、清单类型/范围与目录冲突都在下载前失败。
+ */
+export async function runDaidaiInstall(
+  plan: InstallPlanItem,
+  context: PackageManagerDetectionContext,
+  emit: ProgressEmitter,
+  jobId: string,
+  index: number,
+  total: number
+): Promise<DaidaiInstallOutcome> {
+  const itemName = plan.item.name
+
+  emitProgress(
+    emit,
+    jobId,
+    'install',
+    plan.itemId,
+    itemName,
+    'preparing',
+    '加载 Daidai 清单',
+    index,
+    total
+  )
+  await ensureDaidaiManifestStore()
+
+  if (!isDaidaiPackageRef(plan.packageRef)) {
+    throw new Error(`「${itemName}」的 Daidai 引用无效。`)
+  }
+
+  const ref = plan.packageRef
+  const manifest = findManifest(ref.id)
+
+  if (manifest === null) {
+    throw new Error(`没有可用的 Daidai 清单：${ref.id}。`)
+  }
+
+  if (plan.version !== null && manifest.version !== plan.version) {
+    throw new Error(`Daidai 清单版本为 ${manifest.version}，与请求的 ${plan.version} 不一致。`)
+  }
+
+  if (manifest.strategy !== ref.strategy || manifest.scope !== ref.scope) {
+    throw new Error(`Daidai 清单 ${ref.id} 的类型或范围与软件目录声明不一致。`)
+  }
+
+  emitProgress(
+    emit,
+    jobId,
+    'install',
+    plan.itemId,
+    itemName,
+    'running',
+    `开始安装（daidai，${manifest.version}）`,
+    index,
+    total
+  )
+
+  const result = await installDaidaiPackage({
+    manifest,
+    storePath: context.daidaiStorePath,
+    onProgress: (progress) => {
+      emitProgress(
+        emit,
+        jobId,
+        'install',
+        plan.itemId,
+        itemName,
+        daidaiProgressPhase(progress.phase),
+        daidaiProgressMessage(progress),
+        index,
+        total
+      )
+    }
+  })
+
+  if (!result.ok) {
+    if (result.cancelled) {
+      throw new JobCancelledError()
+    }
+
+    return {
+      status: 'failed',
+      message: result.message,
+      output: '',
+      version: manifest.version
+    }
+  }
+
+  emitProgress(
+    emit,
+    jobId,
+    'install',
+    plan.itemId,
+    itemName,
+    'verifying',
+    '校验安装结果',
+    index,
+    total
+  )
+  const installed = await verifyInstalled(plan, context)
+
+  return {
+    status: installed ? 'done' : 'failed',
+    message: installed
+      ? `已安装 ${itemName} ${manifest.version}`
+      : `安装记录未确认 ${itemName} ${manifest.version}；请刷新检测。`,
+    output: `daidai · ${manifest.version} · ${manifest.strategy}/${manifest.scope} · ${context.daidaiStorePath}`,
+    version: manifest.version
+  }
 }
 
 async function runScoopUserCommand(
@@ -380,9 +549,13 @@ async function runElevatedProviderCommand(
 
   const command = provider === 'scoop' ? 'scoop' : 'choco'
   const validCodes = allowRebootCode ? '$code -ne 0 -and $code -ne 3010' : '$code -ne 0'
+  const paths = currentStoragePaths()
   const script = [
     "$ErrorActionPreference = 'Stop'",
     "$ProgressPreference = 'SilentlyContinue'",
+    `$env:SCOOP = ${psLiteral(paths.scoopRoot)}`,
+    `$env:SCOOP_GLOBAL = ${psLiteral(paths.scoopGlobalRoot)}`,
+    `$env:ChocolateyInstall = ${psLiteral(paths.chocolateyRoot)}`,
     `$arguments = ${psArray(args)}`,
     `& ${command} @arguments`,
     '$code = $LASTEXITCODE',
@@ -417,6 +590,12 @@ async function performInstall(
   const itemName = plan.item.name
   const jobId = request.jobId
 
+  if (plan.provider === 'daidai') {
+    return runDaidaiInstall(plan, context, emit, jobId, index, total)
+  }
+
+  const provider = plan.provider
+
   emitProgress(
     emit,
     jobId,
@@ -428,9 +607,9 @@ async function performInstall(
     index,
     total
   )
-  ensureProviderInstalled(statuses, plan.provider)
+  ensureProviderInstalled(statuses, provider)
 
-  if (plan.provider === 'scoop') {
+  if (provider === 'scoop') {
     await ensureScoopBucket(
       plan.packageRef.bucket,
       emit,
@@ -445,12 +624,15 @@ async function performInstall(
   await verifyPackageExists(plan)
 
   const args =
-    plan.provider === 'scoop'
+    provider === 'scoop'
       ? buildScoopInstallArgs(plan.packageRef, {
           version: plan.version,
           global: plan.scope === 'global'
         })
-      : buildChocolateyInstallArgs(plan.packageRef, { version: plan.version })
+      : buildChocolateyInstallArgs(plan.packageRef, {
+          version: plan.version,
+          cacheLocation: currentStoragePathPreferences().chocolateyCachePath
+        })
 
   emitProgress(
     emit,
@@ -459,18 +641,18 @@ async function performInstall(
     plan.itemId,
     itemName,
     'running',
-    `开始安装（${plan.provider}${plan.version === null ? '，最新版' : `，${plan.version}`}）`,
+    `开始安装（${provider}${plan.version === null ? '，最新版' : `，${plan.version}`}）`,
     index,
     total
   )
 
   const output =
-    plan.provider === 'scoop' && plan.scope === 'user'
+    provider === 'scoop' && plan.scope === 'user'
       ? await runScoopUserCommand(args, emit, jobId, plan.itemId, itemName, index, total, 'install')
       : await runElevatedProviderCommand(
-          plan.provider,
+          provider,
           args,
-          plan.provider === 'chocolatey',
+          provider === 'chocolatey',
           emit,
           jobId,
           plan.itemId,
@@ -505,35 +687,108 @@ async function performInstall(
 async function performPackageAction(
   request: PackageActionRequest,
   action: 'uninstall' | 'upgrade',
+  context: PackageManagerDetectionContext,
   statuses: readonly ProviderStatus[],
   emit: ProgressEmitter,
   index: number,
   total: number
-): Promise<{ status: InstallJobItemResult['status']; message: string; output: string }> {
+): Promise<{
+  status: InstallJobItemResult['status']
+  message: string
+  output: string
+  version: string | null
+}> {
   const item = findSoftwareItem(request.itemId)
 
   if (item === undefined) {
     throw new Error(`未知的软件：${request.itemId}`)
   }
 
-  const ref = item.packages[request.provider]
-  if (ref === undefined) {
-    throw new Error(`「${item.name}」没有 ${request.provider} 包引用。`)
+  if (request.provider === 'daidai') {
+    await ensureDaidaiManifestStore()
+    const daidaiRef = item.packages.daidai
+
+    if (daidaiRef === undefined) {
+      throw new Error(`「${item.name}」没有 Daidai 包引用。`)
+    }
+
+    const existing = await getInstalledRecord(context.daidaiStorePath, daidaiRef.id)
+
+    emitProgress(
+      emit,
+      request.jobId,
+      action,
+      item.id,
+      item.name,
+      'running',
+      `${action === 'uninstall' ? '正在卸载' : '正在升级'} ${item.name}`,
+      index,
+      total
+    )
+
+    if (action === 'uninstall') {
+      const result = await uninstallDaidaiPackage({
+        storePath: context.daidaiStorePath,
+        id: daidaiRef.id
+      })
+
+      if (!result.ok) {
+        if (result.cancelled) {
+          throw new JobCancelledError()
+        }
+
+        throw new Error(result.message)
+      }
+
+      return {
+        status: 'done',
+        message: result.message,
+        output: result.message,
+        version: existing?.version ?? null
+      }
+    }
+
+    const result = await upgradeDaidaiPackage({
+      storePath: context.daidaiStorePath,
+      id: daidaiRef.id
+    })
+
+    if (!result.ok) {
+      if (result.cancelled) {
+        throw new JobCancelledError()
+      }
+
+      throw new Error(result.message)
+    }
+
+    return {
+      status: 'done',
+      message: `已升级 ${item.name} 到 ${result.record.version}`,
+      output: `daidai · ${result.record.version} · ${result.record.strategy ?? 'unknown'}/${result.record.scope ?? 'unknown'}`,
+      version: result.record.version
+    }
   }
 
-  ensureProviderInstalled(statuses, request.provider)
+  const provider = request.provider
+  const ref = item.packages[provider]
+  if (ref === undefined) {
+    throw new Error(`「${item.name}」没有 ${provider} 包引用。`)
+  }
 
-  const scope: InstallScope =
-    request.provider === 'chocolatey' ? 'global' : detectScoopInstalledScope(ref)
+  ensureProviderInstalled(statuses, provider)
+
+  const scope: InstallScope = provider === 'chocolatey' ? 'global' : detectScoopInstalledScope(ref)
 
   const args =
     action === 'uninstall'
-      ? request.provider === 'scoop'
+      ? provider === 'scoop'
         ? buildScoopUninstallArgs(ref, { global: scope === 'global' })
         : buildChocolateyUninstallArgs(ref)
-      : request.provider === 'scoop'
+      : provider === 'scoop'
         ? buildScoopUpdateArgs(ref, { global: scope === 'global' })
-        : buildChocolateyUpgradeArgs(ref)
+        : buildChocolateyUpgradeArgs(ref, {
+            cacheLocation: currentStoragePathPreferences().chocolateyCachePath
+          })
 
   emitProgress(
     emit,
@@ -548,7 +803,7 @@ async function performPackageAction(
   )
 
   const output =
-    request.provider === 'scoop' && scope === 'user'
+    provider === 'scoop' && scope === 'user'
       ? await runScoopUserCommand(
           args,
           emit,
@@ -560,9 +815,9 @@ async function performPackageAction(
           action
         )
       : await runElevatedProviderCommand(
-          request.provider,
+          provider,
           args,
-          request.provider === 'chocolatey',
+          provider === 'chocolatey',
           emit,
           request.jobId,
           item.id,
@@ -575,7 +830,8 @@ async function performPackageAction(
   return {
     status: 'done',
     message: action === 'uninstall' ? `已卸载 ${item.name}` : `已升级 ${item.name}`,
-    output
+    output,
+    version: null
   }
 }
 
@@ -613,6 +869,7 @@ export async function runInstallJob(
   const controller = new AbortController()
   controllers.set(request.jobId, controller)
 
+  await ensureStoragePaths(context.daidaiUserDataPath)
   await refreshProcessPath()
   const detection = await detectPackageManagers(context)
   const planResult = buildInstallPlan(request.items, request.preference)
@@ -786,6 +1043,7 @@ export async function runPackageAction(
   const controller = new AbortController()
   controllers.set(request.jobId, controller)
 
+  await ensureStoragePaths(context.daidaiUserDataPath)
   await refreshProcessPath()
   const detection = await detectPackageManagers(context)
   const item = findSoftwareItem(request.itemId)
@@ -797,7 +1055,15 @@ export async function runPackageAction(
       throw new JobCancelledError()
     }
 
-    const outcome = await performPackageAction(request, action, detection.providers, emit, 1, 1)
+    const outcome = await performPackageAction(
+      request,
+      action,
+      context,
+      detection.providers,
+      emit,
+      1,
+      1
+    )
 
     emitProgress(
       emit,
@@ -815,7 +1081,10 @@ export async function runPackageAction(
       kind: action,
       title: `${action === 'uninstall' ? '卸载' : '升级'} ${itemName}`,
       status: 'success',
-      detail: `${request.provider} · ${outcome.message}`,
+      detail:
+        request.provider === 'daidai'
+          ? `daidai · ${outcome.version ?? '未知版本'}`
+          : `${request.provider} · ${outcome.message}`,
       output: outcome.output,
       jobId: request.jobId
     })
@@ -890,6 +1159,7 @@ export async function runBootstrap(
   controllers.set(request.jobId, controller)
 
   try {
+    await ensureStoragePaths(context.daidaiUserDataPath)
     await refreshProcessPath()
 
     const result = await bootstrapProvider(request.provider, (phase, message) => {

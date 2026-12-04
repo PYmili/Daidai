@@ -1,9 +1,10 @@
 import { findSoftwareItem, type SoftwareItem } from './catalog'
 import {
+  isDaidaiPackageRef,
   packageRefRequiresElevation,
-  type AutoProviderId,
   type InstallScope,
   type PackageManagerPreference,
+  type PackageProviderId,
   type PackageRef
 } from './package-managers'
 import {
@@ -21,7 +22,7 @@ export interface InstallRequestItem {
 export interface InstallPlanItem {
   readonly itemId: string
   readonly item: SoftwareItem
-  readonly provider: AutoProviderId
+  readonly provider: PackageProviderId
   readonly packageRef: PackageRef
   readonly version: string | null
   readonly scope: InstallScope
@@ -60,16 +61,6 @@ export function buildInstallPlan(
       continue
     }
 
-    const version = validateVersion(request.settings.version)
-    if (!version.ok) {
-      errors.push({
-        itemId: item.id,
-        code: 'INVALID_VERSION',
-        message: `「${item.name}」的版本无效：${version.message ?? '未知错误'}`
-      })
-      continue
-    }
-
     const resolution = resolveSoftware(item, request.settings, preference)
 
     if (!resolution.ok) {
@@ -81,25 +72,39 @@ export function buildInstallPlan(
       continue
     }
 
-    // Daidai 直装引擎本轮不实现，目录也不包含 daidai 引用；这里作为防御性拒绝。
-    if (resolution.provider === 'daidai') {
-      errors.push({
-        itemId: item.id,
-        code: 'PROVIDER_UNAVAILABLE',
-        message: `「${item.name}」只能通过 Daidai 直装，但直装引擎尚未接入。`
-      })
-      continue
+    const provider = resolution.provider
+    // Daidai 版本由清单固定；用户留下的旧版本号不参与安装计划。
+    let versionValue: string | null = null
+
+    if (provider !== 'daidai') {
+      const version = validateVersion(request.settings.version)
+
+      if (!version.ok) {
+        errors.push({
+          itemId: item.id,
+          code: 'INVALID_VERSION',
+          message: `「${item.name}」的版本无效：${version.message ?? '未知错误'}`
+        })
+        continue
+      }
+
+      versionValue = version.value
     }
 
-    const provider = resolution.provider
-    const scope = effectiveScope(provider, request.settings.scope)
+    // Daidai 的机器级/用户级由清单引用声明；Chocolatey 固定 global，Scoop 沿用用户选择。
+    const scope =
+      provider === 'daidai' && isDaidaiPackageRef(resolution.packageRef)
+        ? resolution.packageRef.scope === 'machine'
+          ? 'global'
+          : 'user'
+        : effectiveScope(provider, request.settings.scope)
 
     plan.push({
       itemId: item.id,
       item,
       provider,
       packageRef: resolution.packageRef,
-      version: version.value,
+      version: versionValue,
       scope,
       requiresElevation:
         packageRefRequiresElevation(provider, resolution.packageRef) ||

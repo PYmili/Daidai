@@ -98,7 +98,10 @@ export const useEnvironmentStore = defineStore('environment', () => {
   }
 
   function resolutionFor(item: SoftwareItem): PackageResolution {
-    return resolveSoftware(item, getSettings(item.id), managerStore.preference)
+    return managerStore.applyDaidaiManifestAvailability(
+      item,
+      resolveSoftware(item, getSettings(item.id), managerStore.preference)
+    )
   }
 
   function isInstalled(itemId: string): boolean {

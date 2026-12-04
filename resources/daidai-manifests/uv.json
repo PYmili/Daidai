@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "uv",
+  "name": "uv",
+  "version": "0.13.13",
+  "strategy": "portable",
+  "scope": "user",
+  "arch": "x64",
+  "url": "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-x86_64-pc-windows-msvc.zip",
+  "sha256": "b656d0fee47bfac6d2656743c74131b248aaadcfa7359fa0b0c05b07d8ed576a",
+  "sizeBytes": 15732878,
+  "stripComponents": 0,
+  "executables": ["uv.exe", "uvx.exe", "uvw.exe"]
+}

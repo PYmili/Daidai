@@ -4,7 +4,7 @@
 >
 > 规则：只放可执行、可验收的事项；较大事项关联 Issue；代码中的 `TODO:` 必须写原因和 Issue 编号；发布前清理完成项与过期项。
 >
-> 最后更新：2026-11-30
+> 最后更新：2026-12-05
 
 ## P0 正确性与安全
 
@@ -18,27 +18,25 @@
 
 ## P1 核心能力
 
-- [ ] Daidai 内置直装引擎（#2）
-  - 范围：清单、官方下载、哈希/签名校验、静默安装/解压、`installed.json`、版本记录
-  - 当前：目录不包含 Daidai 清单；偏好为 Daidai 时软件不可用
+- [x] Daidai 内置直装引擎（#2）
+  - 清单、官方 HTTPS 下载、SHA-256、安装器静默/zip 解压、`installed.json`、版本 history、portable 卸载
+  - 首批 5 个真实清单：7-Zip、CMake、uv、Ninja、Node.js LTS；installer 卸载交给 Windows
+  - 验收：`docs/reports/2026-12-05-p1-core-capabilities.md`；真实安装仍待 VM
 
-- [ ] Scoop/Chocolatey 安装位置与软件存储路径自定义（#7）
-  - 范围：Scoop 用户/全局根目录、`ChocolateyInstall`、包缓存/下载目录
-  - 要求：检测当前路径、设置页选择/校验、持久化偏好、应用到底座与安装命令
-  - 边界：已有软件不静默移动；UAC 取消/失败不写入；E2E 只用临时目录
+- [x] Scoop/Chocolatey 安装位置与软件存储路径自定义（#7）
+  - 检测当前路径、设置页选择/校验、持久化偏好、应用到 bootstrap/安装命令
+  - 根目录仅底座未安装时可改；缓存可改；已有软件不移动；UAC 取消/失败不写偏好
+  - 验收：`docs/reports/2026-12-05-p1-core-capabilities.md`
 
-- [ ] Windows Store/Appx 已安装检测
-  - 当前：Store 应用只能通过 App Paths、开始菜单或已知路径间接识别
-  - Issue：待创建
+- [x] Windows Store/Appx 已安装检测
+  - 只读 `Get-AppxPackage -PackageTypeFilter Main`；Map Windows Terminal / PowerShell / Python / VS Code
+  - `appx` 证据来源；E2E 夹具覆盖；不校验 WindowsApps 路径存在性
 
-- [ ] 便携版/绿色版“手动标记已安装”
-  - 当前：没有注册表、开始菜单或已知目录时可能漏检
-  - 要求：用户可手动确认并持久化，不伪造包管理器归属
-  - Issue：待创建
+- [x] 便携版/绿色版“手动标记已安装”
+  - `manual-installed.json` 持久化；逐项弹窗标记/取消；最低优先级证据，不伪造 provider
 
-- [ ] 便携版数据目录 `PORTABLE_EXECUTABLE_DIR`
-  - 当前：便携版仍按 Electron 默认使用 `%APPDATA%`，不是完全数据便携
-  - Issue：待创建
+- [x] 便携版数据目录 `PORTABLE_EXECUTABLE_DIR`
+  - 便携 exe 同级 `DaidaiData`；不可写回退 `%APPDATA%`；E2E 与单测覆盖解析/回退
 
 ## P2 发布与体验
 

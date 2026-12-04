@@ -80,7 +80,7 @@
 ## 7. 设置页
 
 - 底座状态改为真实扫描：版本、路径、错误、刷新；未安装时提供“安装 Scoop”/“安装 Chocolatey（UAC）”。
-- 偏好只保留自动/Scoop/Chocolatey；Daidai 以禁用项显示“直装引擎未接入”。
+- 偏好为自动/Scoop/Chocolatey/Daidai；Daidai 行展示内置清单数量与紧凑清单列表（名称、版本、installer/portable、machine/user）。
 - 底座安装进度复用进度弹窗；UAC 取消显示明确错误，不崩溃。
 - 自动映射表使用 6 个真实分类与默认底座。
 - 系统信息区：应用版本、主机名、Windows 版本、架构、用户数据目录（mono）。

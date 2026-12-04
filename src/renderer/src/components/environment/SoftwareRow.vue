@@ -7,7 +7,11 @@ import { Button } from '@/components/ui/button'
 import { detectionSourceWithProvider, sortDetectionEvidence } from '@shared/detection'
 import type { SoftwareItem } from '@shared/catalog'
 import type { InstalledSoftware } from '@shared/environment-scan'
-import type { PackageProviderId, PackageResolution } from '@shared/package-managers'
+import {
+  isDaidaiPackageRef,
+  type PackageProviderId,
+  type PackageResolution
+} from '@shared/package-managers'
 import type { SoftwareSettings } from '@shared/software-settings'
 
 const props = defineProps<{
@@ -81,6 +85,10 @@ const scopeLabel = computed(() => {
     return '机器级'
   }
 
+  if (props.resolution.provider === 'daidai' && isDaidaiPackageRef(props.resolution.packageRef)) {
+    return props.resolution.packageRef.scope === 'machine' ? '机器级' : '用户级'
+  }
+
   return props.settings.scope === 'global' ? '全局' : '用户级'
 })
 
@@ -91,6 +99,10 @@ const versionText = computed(() => {
 
   if (props.scanPending || props.scanUnavailable || isInstalled.value) {
     return '—'
+  }
+
+  if (props.resolution.ok && props.resolution.provider === 'daidai') {
+    return '清单版本'
   }
 
   return props.settings.version.trim() === '' ? '最新版' : props.settings.version.trim()

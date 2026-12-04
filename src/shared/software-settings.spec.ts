@@ -4,8 +4,10 @@ import { describe, expect, it } from 'vitest'
 import { findSoftwareItem } from './catalog'
 import {
   DEFAULT_SOFTWARE_SETTINGS,
+  SOFTWARE_PROVIDER_CHOICES,
   effectiveScope,
   installPathPreview,
+  isSoftwareProviderChoice,
   normalizeSoftwareSettings,
   resolveSoftware,
   validateVersion
@@ -24,13 +26,23 @@ describe('software settings', () => {
     expect(validateVersion('1.2;whoami').ok).toBe(false)
   })
 
+  it('accepts daidai as a provider choice', () => {
+    expect(SOFTWARE_PROVIDER_CHOICES).toContain('daidai')
+    expect(isSoftwareProviderChoice('daidai')).toBe(true)
+    expect(isSoftwareProviderChoice('winget')).toBe(false)
+  })
+
   it('normalizes untrusted settings', () => {
     expect(normalizeSoftwareSettings(null)).toEqual(DEFAULT_SOFTWARE_SETTINGS)
     expect(
       normalizeSoftwareSettings({ provider: 'scoop', version: ' 3.13.5 ', scope: 'global' })
     ).toEqual({ provider: 'scoop', version: '3.13.5', scope: 'global' })
     expect(normalizeSoftwareSettings({ provider: 'daidai', version: 3, scope: 'machine' })).toEqual(
-      DEFAULT_SOFTWARE_SETTINGS
+      {
+        provider: 'daidai',
+        version: '',
+        scope: 'user'
+      }
     )
   })
 
@@ -74,6 +86,7 @@ describe('software settings', () => {
 
     expect(effectiveScope('chocolatey', 'user')).toBe('global')
     expect(effectiveScope('scoop', 'user')).toBe('user')
+    expect(effectiveScope('daidai', 'user')).toBe('user')
 
     expect(
       installPathPreview(node, { provider: 'auto', version: '', scope: 'user' }, 'scoop')
@@ -86,5 +99,29 @@ describe('software settings', () => {
     expect(
       installPathPreview(node, { provider: 'auto', version: '', scope: 'user' }, 'chocolatey')
     ).toContain('Chocolatey')
+  })
+
+  it('previews Daidai data directories without claiming the engine is unavailable', () => {
+    const node = findSoftwareItem('node-lts')
+    const cmake = findSoftwareItem('cmake')
+    if (node === undefined || cmake === undefined) throw new Error('missing catalog items')
+
+    const portable = installPathPreview(
+      node,
+      { provider: 'daidai', version: '', scope: 'user' },
+      'daidai',
+      { daidaiStorePath: 'C:\\data\\packages', daidaiVersion: '26.14.0' }
+    )
+
+    expect(portable).toBe('C:\\data\\packages\\node-lts\\26.14.0')
+    expect(portable).not.toContain('未接入')
+
+    expect(
+      installPathPreview(node, { provider: 'daidai', version: '', scope: 'user' }, 'daidai')
+    ).toContain('%APPDATA%\\Daidai\\packages')
+
+    expect(
+      installPathPreview(cmake, { provider: 'daidai', version: '', scope: 'user' }, 'daidai')
+    ).toContain('安装器')
   })
 })

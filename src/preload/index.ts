@@ -11,6 +11,13 @@ const api: DaidaiApi = {
   environment: {
     scan: () => ipcRenderer.invoke(IPC_CHANNELS.environmentScan)
   },
+  daidai: {
+    listManifests: () => ipcRenderer.invoke(IPC_CHANNELS.daidaiListManifests)
+  },
+  manual: {
+    get: () => ipcRenderer.invoke(IPC_CHANNELS.manualGet),
+    set: (itemId, installed) => ipcRenderer.invoke(IPC_CHANNELS.manualSet, { itemId, installed })
+  },
   packageManagers: {
     detect: () => ipcRenderer.invoke(IPC_CHANNELS.packageManagersDetect),
     listInstalled: (provider) =>
@@ -31,6 +38,11 @@ const api: DaidaiApi = {
         ipcRenderer.removeListener(IPC_CHANNELS.packagesProgress, handler)
       }
     }
+  },
+  storagePaths: {
+    get: () => ipcRenderer.invoke(IPC_CHANNELS.storagePathsGet),
+    set: (update) => ipcRenderer.invoke(IPC_CHANNELS.storagePathsSet, update),
+    reset: () => ipcRenderer.invoke(IPC_CHANNELS.storagePathsReset)
   },
   mirrors: {
     list: () => ipcRenderer.invoke(IPC_CHANNELS.mirrorsList),

@@ -18,7 +18,9 @@ const mocks = vi.hoisted(() => ({
   locateExecutable: vi.fn(),
   readWindowsInventory: vi.fn(),
   detectWindowsSoftware: vi.fn(),
-  getSystemInfo: vi.fn()
+  getSystemInfo: vi.fn(),
+  ensureStoragePaths: vi.fn(),
+  listManualInstalled: vi.fn()
 }))
 
 vi.mock('./package-managers', () => ({
@@ -38,6 +40,14 @@ vi.mock('./installed-apps', () => ({
 
 vi.mock('./system', () => ({
   getSystemInfo: mocks.getSystemInfo
+}))
+
+vi.mock('./package-managers/storage-paths', () => ({
+  ensureStoragePaths: mocks.ensureStoragePaths
+}))
+
+vi.mock('./manual-installed', () => ({
+  listManualInstalled: mocks.listManualInstalled
 }))
 
 import { mergeScanInstalled, scanEnvironment, type ProbeMatch } from './scan'
@@ -75,7 +85,7 @@ function detection(): PackageManagersDetection {
 
 function emptyInventory(): WindowsInventoryResult {
   return {
-    inventory: { uninstall: [], appPaths: [], startMenu: [] },
+    inventory: { uninstall: [], appPaths: [], startMenu: [], appx: [] },
     error: null
   }
 }
@@ -97,6 +107,8 @@ beforeEach(() => {
   delete process.env.DAIDAI_E2E_SKIP_PACKAGE_MANAGER_LISTS
 
   mocks.refreshProcessPath.mockResolvedValue(undefined)
+  mocks.ensureStoragePaths.mockResolvedValue(undefined)
+  mocks.listManualInstalled.mockResolvedValue([])
   mocks.detectPackageManagers.mockResolvedValue(detection())
   mocks.listInstalledPackages.mockImplementation(
     async (provider: PackageProviderId): Promise<ProviderInstalledPackages> => ({
@@ -187,6 +199,40 @@ describe('mergeScanInstalled', () => {
     expect(installed[0]?.evidence[0]?.source).toBe('uninstall-registry')
   })
 
+  it('prioritizes appx evidence over start menu evidence', () => {
+    const windowsMatch: DetectedWindowsSoftware = {
+      itemId: 'windows-terminal',
+      evidence: [
+        {
+          source: 'start-menu',
+          provider: null,
+          name: 'Windows Terminal',
+          version: null,
+          path: 'C:\\Program Files\\WindowsApps\\wt.exe',
+          detail: null
+        },
+        {
+          source: 'appx',
+          provider: null,
+          name: 'Microsoft.WindowsTerminal',
+          version: '1.21.2911.0',
+          path: 'C:\\Program Files\\WindowsApps\\Microsoft.WindowsTerminal',
+          detail: 'Microsoft Corporation'
+        }
+      ]
+    }
+
+    const installed = mergeScanInstalled([], [windowsMatch], [])
+
+    expect(installed).toHaveLength(1)
+    expect(installed[0]).toMatchObject({
+      provider: null,
+      source: 'appx',
+      version: '1.21.2911.0'
+    })
+    expect(installed[0]?.evidence[0]?.source).toBe('appx')
+  })
+
   it('deduplicates evidence and caps it at six entries', () => {
     const evidence: DetectionEvidence[] = Array.from({ length: 8 }, (_, index) => ({
       source: 'start-menu',
@@ -250,6 +296,53 @@ describe('mergeScanInstalled', () => {
   it('skips Windows matches without evidence', () => {
     expect(mergeScanInstalled([], [{ itemId: 'git', evidence: [] }], [])).toEqual([])
   })
+
+  it('adds a manual entry only when no other evidence exists', () => {
+    const installed = mergeScanInstalled([], [], [], ['zig'])
+
+    expect(installed).toHaveLength(1)
+    expect(installed[0]).toMatchObject({
+      itemId: 'zig',
+      provider: null,
+      version: null,
+      source: 'manual'
+    })
+    expect(installed[0]?.evidence[0]).toMatchObject({ source: 'manual', name: 'Zig' })
+  })
+
+  it('does not duplicate items that already have system or package evidence', () => {
+    const windowsMatch: DetectedWindowsSoftware = {
+      itemId: 'git',
+      evidence: [
+        {
+          source: 'known-path',
+          provider: null,
+          name: 'git.exe',
+          version: null,
+          path: 'C:\\Program Files\\Git\\cmd\\git.exe',
+          detail: null
+        }
+      ]
+    }
+
+    const installed = mergeScanInstalled(
+      [{ itemId: 'git', provider: 'scoop', packageId: 'git', version: '2.50.1' }],
+      [windowsMatch],
+      [],
+      ['git']
+    )
+
+    expect(installed).toHaveLength(2)
+    expect(installed.map((entry) => entry.source)).toEqual(['package-manager', 'known-path'])
+    expect(installed.some((entry) => entry.source === 'manual')).toBe(false)
+  })
+
+  it('deduplicates manual ids and ignores unknown catalog ids', () => {
+    const installed = mergeScanInstalled([], [], [], ['zig', 'zig', 'not-a-real-item'])
+
+    expect(installed).toHaveLength(1)
+    expect(installed[0]?.itemId).toBe('zig')
+  })
 })
 
 describe('scanEnvironment', () => {
@@ -265,7 +358,7 @@ describe('scanEnvironment', () => {
 
   it('surfaces Windows inventory errors as scan warnings', async () => {
     mocks.readWindowsInventory.mockResolvedValueOnce({
-      inventory: { uninstall: [], appPaths: [], startMenu: [] },
+      inventory: { uninstall: [], appPaths: [], startMenu: [], appx: [] },
       error: 'Windows 系统软件清单读取失败'
     })
 
@@ -313,6 +406,30 @@ describe('scanEnvironment', () => {
     expect(probed).not.toContain('git')
     expect(probed).not.toContain('vlc')
     expect(probed).toContain('python')
+  })
+
+  it('merges Appx evidence from the Windows inventory', async () => {
+    mocks.detectWindowsSoftware.mockReturnValueOnce([
+      {
+        itemId: 'windows-terminal',
+        evidence: [
+          {
+            source: 'appx',
+            provider: null,
+            name: 'Microsoft.WindowsTerminal',
+            version: '1.21.2911.0',
+            path: 'C:\\Program Files\\WindowsApps\\Microsoft.WindowsTerminal',
+            detail: 'Microsoft Corporation'
+          }
+        ]
+      }
+    ])
+
+    const result = await scanEnvironment(CONTEXT)
+    const terminal = result.installed.find((entry) => entry.itemId === 'windows-terminal')
+
+    expect(terminal).toMatchObject({ provider: null, source: 'appx', version: '1.21.2911.0' })
+    expect(terminal?.evidence[0]).toMatchObject({ source: 'appx', version: '1.21.2911.0' })
   })
 
   it('adds probe matches as installed entries', async () => {
@@ -368,5 +485,30 @@ describe('scanEnvironment', () => {
 
     expect(probed).not.toContain('node')
     expect(probed).toContain('python')
+  })
+
+  it('returns manual ids and skips their executable probes', async () => {
+    mocks.listManualInstalled.mockResolvedValueOnce(['zig'])
+
+    const result = await scanEnvironment(CONTEXT)
+    const probed = mocks.locateExecutable.mock.calls.map((call) => call[0] as string)
+
+    expect(result.manualItemIds).toEqual(['zig'])
+    expect(result.installed.find((entry) => entry.itemId === 'zig')).toMatchObject({
+      provider: null,
+      source: 'manual'
+    })
+    expect(probed).not.toContain('zig')
+    expect(probed).toContain('python')
+  })
+
+  it('keeps a manual shared-probe item from lighting its sibling', async () => {
+    mocks.listManualInstalled.mockResolvedValueOnce(['node-lts'])
+
+    await scanEnvironment(CONTEXT)
+
+    const probed = mocks.locateExecutable.mock.calls.map((call) => call[0] as string)
+
+    expect(probed).not.toContain('node')
   })
 })

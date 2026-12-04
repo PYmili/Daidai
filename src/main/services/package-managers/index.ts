@@ -6,6 +6,7 @@ import type {
 import { detectChocolatey, listInstalledChocolatey } from './chocolatey'
 import { detectDaidai, listInstalledDaidai } from './daidai'
 import { detectScoop, listInstalledScoop } from './scoop'
+import { ensureStoragePaths } from './storage-paths'
 
 export interface PackageManagerDetectionContext {
   readonly daidaiVersion: string
@@ -16,6 +17,7 @@ export interface PackageManagerDetectionContext {
 export async function detectPackageManagers(
   context: PackageManagerDetectionContext
 ): Promise<PackageManagersDetection> {
+  await ensureStoragePaths(context.daidaiUserDataPath)
   const [scoop, chocolatey] = await Promise.all([detectScoop(), detectChocolatey()])
 
   return {

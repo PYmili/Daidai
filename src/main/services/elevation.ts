@@ -43,12 +43,15 @@ function buildInnerScript(logPath: string, resultPath: string, body: string): st
 }
 
 function buildOuterScript(innerPath: string): string {
+  // PowerShell 会把 -ArgumentList 数组用空格拼接且不自动加引号；路径含空格时必须显式引用。
+  const argumentList = `-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "${innerPath}"`
+
   return [
     "$ErrorActionPreference = 'Stop'",
     'try {',
-    "  $p = Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', " +
-      psLiteral(innerPath) +
-      ')',
+    `  $p = Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList ${psLiteral(
+      argumentList
+    )}`,
     '  exit $p.ExitCode',
     '} catch {',
     '  $code = $_.Exception.NativeErrorCode',

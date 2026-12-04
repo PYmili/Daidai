@@ -1,12 +1,19 @@
 import type { InstallPhase, InstallProgressEvent } from '@shared/install-job'
 import type { AutoProviderId, ProviderStatus } from '@shared/package-managers'
+import type { StoragePathPreferences } from '@shared/storage-paths'
+import { currentStoragePathPreferences } from './package-managers/storage-paths'
 import { detectChocolatey } from './package-managers/chocolatey'
 import { refreshProcessPath } from './package-managers/command'
 import { detectScoop } from './package-managers/scoop'
+import { setEnvironmentVariable } from './env'
 import { runPowerShellScript, type ScriptRunResult } from './elevation'
 
 const SCOOP_URL = 'https://get.scoop.sh'
 const CHOCOLATEY_URL = 'https://community.chocolatey.org/install.ps1'
+
+function psLiteral(value: string): string {
+  return `'${value.replace(/'/g, "''")}'`
+}
 
 export interface BootstrapResult {
   readonly provider: AutoProviderId
@@ -16,11 +23,26 @@ export interface BootstrapResult {
 
 export type BootstrapProgress = (phase: InstallPhase, message: string) => void
 
-function scoopScript(): string {
+function scoopScript(preferences: StoragePathPreferences): string {
+  const envLines: string[] = []
+
+  if (preferences.scoopRoot !== null) {
+    envLines.push(`$env:SCOOP = ${psLiteral(preferences.scoopRoot)}`)
+  }
+
+  if (preferences.scoopGlobalRoot !== null) {
+    envLines.push(`$env:SCOOP_GLOBAL = ${psLiteral(preferences.scoopGlobalRoot)}`)
+  }
+
+  if (preferences.scoopCachePath !== null) {
+    envLines.push(`$env:SCOOP_CACHE = ${psLiteral(preferences.scoopCachePath)}`)
+  }
+
   return [
     "$ErrorActionPreference = 'Stop'",
     "$ProgressPreference = 'SilentlyContinue'",
     '[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072',
+    ...envLines,
     `irm ${SCOOP_URL} | iex`,
     "$scoopRoot = if ($env:SCOOP) { $env:SCOOP } else { Join-Path $env:USERPROFILE 'scoop' }",
     "$scoopCmd = Join-Path $scoopRoot 'shims\\scoop.cmd'",
@@ -28,16 +50,55 @@ function scoopScript(): string {
   ].join('\n')
 }
 
-function chocolateyScript(): string {
+function chocolateyScript(preferences: StoragePathPreferences): string {
+  const envLines: string[] = []
+  const persistLines: string[] = []
+
+  if (preferences.chocolateyRoot !== null) {
+    envLines.push(`$env:ChocolateyInstall = ${psLiteral(preferences.chocolateyRoot)}`)
+    // 已有提权脚本内写 Machine 变量，不新增 UAC。
+    persistLines.push(
+      "[Environment]::SetEnvironmentVariable('ChocolateyInstall', $env:ChocolateyInstall, 'Machine')"
+    )
+  }
+
   return [
     "$ErrorActionPreference = 'Stop'",
     "$ProgressPreference = 'SilentlyContinue'",
     '[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072',
+    ...envLines,
     `iex ((New-Object System.Net.WebClient).DownloadString('${CHOCOLATEY_URL}'))`,
     "$chocoRoot = if ($env:ChocolateyInstall) { $env:ChocolateyInstall } else { 'C:\\ProgramData\\chocolatey' }",
     "$chocoPath = Join-Path $chocoRoot 'bin\\choco.exe'",
-    "if (-not (Test-Path -LiteralPath $chocoPath)) { throw 'Chocolatey 安装后仍未找到 choco.exe。' }"
+    "if (-not (Test-Path -LiteralPath $chocoPath)) { throw 'Chocolatey 安装后仍未找到 choco.exe。' }",
+    ...persistLines
   ].join('\n')
+}
+
+/**
+ * Scoop 底座安装是用户级，只能在成功后写用户变量；
+ * SCOOP_GLOBAL 的 Machine 变量需要提权，不能为它新增 UAC，交由安装命令注入。
+ */
+async function persistStorageEnvironment(
+  provider: AutoProviderId,
+  preferences: StoragePathPreferences,
+  status: ProviderStatus
+): Promise<ProviderStatus> {
+  if (provider !== 'scoop' || !status.installed || preferences.scoopRoot === null) {
+    return status
+  }
+
+  try {
+    await setEnvironmentVariable('SCOOP', preferences.scoopRoot)
+    return status
+  } catch (error) {
+    return {
+      ...status,
+      error: `Scoop 已安装，但 SCOOP 用户变量写入失败：${
+        error instanceof Error ? error.message : String(error)
+      }`
+    }
+  }
 }
 
 export async function bootstrapProvider(
@@ -46,6 +107,7 @@ export async function bootstrapProvider(
 ): Promise<BootstrapResult> {
   const label = provider === 'scoop' ? 'Scoop' : 'Chocolatey'
   const elevated = provider === 'chocolatey'
+  const preferences = currentStoragePathPreferences()
 
   progress(
     'preparing',
@@ -58,7 +120,7 @@ export async function bootstrapProvider(
 
   const script = await runPowerShellScript(
     `bootstrap-${provider}`,
-    provider === 'scoop' ? scoopScript() : chocolateyScript(),
+    provider === 'scoop' ? scoopScript(preferences) : chocolateyScript(preferences),
     { elevate: elevated }
   )
 
@@ -70,10 +132,11 @@ export async function bootstrapProvider(
   progress('verifying', '刷新 PATH 并重新检测底座')
   await refreshProcessPath()
 
-  const status = provider === 'scoop' ? await detectScoop() : await detectChocolatey()
+  const detected = provider === 'scoop' ? await detectScoop() : await detectChocolatey()
+  const status = await persistStorageEnvironment(provider, preferences, detected)
   progress(
     status.installed ? 'done' : 'failed',
-    status.installed ? `${label} 已安装` : `${label} 检测失败`
+    status.installed ? (status.error ?? `${label} 已安装`) : `${label} 检测失败`
   )
 
   return { provider, script, status }

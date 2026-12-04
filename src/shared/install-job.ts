@@ -59,7 +59,7 @@ export interface InstallJobRequest {
 export interface PackageActionRequest {
   readonly jobId: string
   readonly itemId: string
-  readonly provider: AutoProviderId
+  readonly provider: PackageProviderId
 }
 
 export interface BootstrapRequest {

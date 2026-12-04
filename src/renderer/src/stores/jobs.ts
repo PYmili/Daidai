@@ -5,6 +5,7 @@ import type { InstallAction, InstallJobResult, InstallProgressEvent } from '@sha
 import type {
   AutoProviderId,
   PackageManagerPreference,
+  PackageProviderId,
   ProviderStatus
 } from '@shared/package-managers'
 import { usePackageManagersStore } from './package-managers'
@@ -153,7 +154,7 @@ export const useJobsStore = defineStore('jobs', () => {
     }
   }
 
-  async function uninstall(itemId: string, provider: AutoProviderId): Promise<boolean> {
+  async function uninstall(itemId: string, provider: PackageProviderId): Promise<boolean> {
     const api = requireApi()
     if (api === null) {
       return false
@@ -179,7 +180,7 @@ export const useJobsStore = defineStore('jobs', () => {
     }
   }
 
-  async function upgrade(itemId: string, provider: AutoProviderId): Promise<boolean> {
+  async function upgrade(itemId: string, provider: PackageProviderId): Promise<boolean> {
     const api = requireApi()
     if (api === null) {
       return false

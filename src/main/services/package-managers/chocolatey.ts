@@ -5,12 +5,14 @@ import {
   type ProviderStatus
 } from '@shared/package-managers'
 import { VERSION_PATTERN } from '@shared/software-settings'
-import { findExecutable, runCommand, toErrorMessage } from './command'
+import { findExecutable, runChocolatey, toErrorMessage } from './command'
 
 const SAFE_PACKAGE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 
 export interface ChocolateyCommandOptions {
   readonly version?: string | null
+  /** 仅对安装/升级生效；作为 --cache-location 参数传入，不写全局配置。 */
+  readonly cacheLocation?: string | null
 }
 
 export function assertSafeChocolateyRef(ref: PackageRef): void {
@@ -31,12 +33,33 @@ function versionArgs(version: string | null | undefined): string[] {
   return [`--version=${version}`]
 }
 
+function cacheLocationArgs(cacheLocation: string | null | undefined): string[] {
+  if (cacheLocation === undefined || cacheLocation === null || cacheLocation.trim() === '') {
+    return []
+  }
+
+  const value = cacheLocation.trim()
+
+  if (value.includes('\0') || value.includes('\r') || value.includes('\n')) {
+    throw new Error('非法的 Chocolatey 缓存目录。')
+  }
+
+  return [`--cache-location=${value}`]
+}
+
 export function buildChocolateyInstallArgs(
   ref: PackageRef,
   options: ChocolateyCommandOptions = {}
 ): string[] {
   assertSafeChocolateyRef(ref)
-  return ['install', ref.id, '--yes', '--no-progress', ...versionArgs(options.version)]
+  return [
+    'install',
+    ref.id,
+    '--yes',
+    '--no-progress',
+    ...versionArgs(options.version),
+    ...cacheLocationArgs(options.cacheLocation)
+  ]
 }
 
 export function buildChocolateyUninstallArgs(ref: PackageRef): string[] {
@@ -49,7 +72,14 @@ export function buildChocolateyUpgradeArgs(
   options: ChocolateyCommandOptions = {}
 ): string[] {
   assertSafeChocolateyRef(ref)
-  return ['upgrade', ref.id, '--yes', '--no-progress', ...versionArgs(options.version)]
+  return [
+    'upgrade',
+    ref.id,
+    '--yes',
+    '--no-progress',
+    ...versionArgs(options.version),
+    ...cacheLocationArgs(options.cacheLocation)
+  ]
 }
 
 export function buildChocolateyInfoArgs(ref: PackageRef): string[] {
@@ -106,7 +136,7 @@ export async function detectChocolatey(): Promise<ProviderStatus> {
   }
 
   try {
-    const output = await runCommand('choco', ['--version'])
+    const output = await runChocolatey(['--version'])
 
     return {
       id: 'chocolatey',
@@ -142,12 +172,7 @@ export async function listInstalledChocolatey(): Promise<ProviderInstalledPackag
   }
 
   try {
-    const output = await runCommand('choco', [
-      'list',
-      '--local-only',
-      '--limit-output',
-      '--no-color'
-    ])
+    const output = await runChocolatey(['list', '--local-only', '--limit-output', '--no-color'])
 
     return {
       provider: 'chocolatey',

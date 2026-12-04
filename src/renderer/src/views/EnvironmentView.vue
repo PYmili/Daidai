@@ -61,6 +61,7 @@ function openInstall(): void {
 
 onMounted(() => {
   void managerStore.refresh()
+  void managerStore.refreshDaidaiManifests()
 })
 </script>
 
@@ -89,7 +90,7 @@ onMounted(() => {
       v-if="managerStore.preference === 'daidai'"
       class="mt-3 text-[12px] leading-relaxed text-warning"
     >
-      当前偏好是 Daidai，但直装引擎尚未接入，因此所有软件都不可用。
+      当前偏好为 Daidai：只有带内置清单的软件可安装，其他软件会显示不可用。
       <RouterLink
         to="/settings"
         class="text-accent-ink underline underline-offset-4 hover:text-ink"
@@ -135,6 +136,16 @@ onMounted(() => {
       系统软件检测未完全成功：
       <span class="font-mono break-all">{{ managerStore.scanWarnings.join('；') }}</span>
       ；当前仍使用包管理器与 PATH 结果。
+    </p>
+
+    <p
+      v-if="managerStore.manifestWarnings.length > 0"
+      class="mt-3 text-[12px] leading-relaxed break-words text-warning"
+      role="alert"
+    >
+      Daidai 内置清单读取异常：
+      <span class="font-mono break-all">{{ managerStore.manifestWarnings.join('；') }}</span>
+      ；相关软件会显示不可用。
     </p>
 
     <ReadinessStrip

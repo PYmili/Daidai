@@ -16,6 +16,7 @@ import {
   readWindowsInventory,
   type DetectedWindowsSoftware
 } from './installed-apps'
+import { listManualInstalled } from './manual-installed'
 import {
   detectPackageManagers,
   listInstalledPackages,
@@ -26,6 +27,7 @@ import {
   refreshProcessPath,
   type ExecutableMatch
 } from './package-managers/command'
+import { ensureStoragePaths } from './package-managers/storage-paths'
 import { getSystemInfo } from './system'
 
 const PROVIDERS: readonly PackageProviderId[] = ['scoop', 'chocolatey', 'daidai']
@@ -62,7 +64,8 @@ function packagesById(
 export function mergeScanInstalled(
   packageMatches: readonly PackageManagerMatch[],
   windowsMatches: readonly DetectedWindowsSoftware[],
-  probeMatches: readonly ProbeMatch[]
+  probeMatches: readonly ProbeMatch[],
+  manualItemIds: readonly string[] = []
 ): InstalledSoftware[] {
   const installed: InstalledSoftware[] = []
 
@@ -131,16 +134,49 @@ export function mergeScanInstalled(
     })
   }
 
+  // 手动标记只做兜底：已有任何系统/包管理器证据时不重复创建条目。
+  const covered = new Set(installed.map((entry) => entry.itemId))
+
+  for (const itemId of manualItemIds) {
+    if (covered.has(itemId)) {
+      continue
+    }
+
+    const item = findSoftwareItem(itemId)
+    if (item === undefined) {
+      continue
+    }
+
+    covered.add(itemId)
+    installed.push({
+      itemId,
+      provider: null,
+      version: null,
+      source: 'manual',
+      evidence: [
+        {
+          source: 'manual',
+          provider: null,
+          name: item.name,
+          version: null,
+          path: null,
+          detail: null
+        }
+      ]
+    })
+  }
+
   return installed
 }
 
 export async function scanEnvironment(
   context: PackageManagerDetectionContext
 ): Promise<EnvironmentScan> {
+  await ensureStoragePaths(context.daidaiUserDataPath)
   await refreshProcessPath()
 
   const skipPackageLists = process.env.DAIDAI_E2E_SKIP_PACKAGE_MANAGER_LISTS === '1'
-  const [detection, lists, windows] = await Promise.all([
+  const [detection, lists, windows, manualItemIds] = await Promise.all([
     detectPackageManagers(context),
     skipPackageLists
       ? Promise.resolve(
@@ -151,7 +187,8 @@ export async function scanEnvironment(
           }))
         )
       : Promise.all(PROVIDERS.map((provider) => listInstalledPackages(provider, context))),
-    readWindowsInventory()
+    readWindowsInventory(),
+    listManualInstalled(context.daidaiUserDataPath)
   ])
 
   const packageMatches: PackageManagerMatch[] = []
@@ -200,6 +237,10 @@ export async function scanEnvironment(
   for (const match of windowsMatches) {
     detectedIds.add(match.itemId)
   }
+  // 手动标记同样跳过探测，并占用共享 probe，避免点亮未标记的同类项。
+  for (const itemId of manualItemIds) {
+    detectedIds.add(itemId)
+  }
 
   const probeMatches: ProbeMatch[] = []
 
@@ -240,7 +281,8 @@ export async function scanEnvironment(
   return {
     system: getSystemInfo(context.daidaiVersion, context.daidaiUserDataPath),
     providers: detection.providers,
-    installed: mergeScanInstalled(packageMatches, windowsMatches, probeMatches),
+    installed: mergeScanInstalled(packageMatches, windowsMatches, probeMatches, manualItemIds),
+    manualItemIds,
     providerErrors,
     scanWarnings: windows.error === null ? [] : [windows.error],
     checkedAt: new Date().toISOString()

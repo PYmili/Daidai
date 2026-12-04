@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "7zip",
+  "name": "7-Zip",
+  "version": "26.06",
+  "strategy": "installer",
+  "installerType": "nsis",
+  "scope": "machine",
+  "arch": "x64",
+  "url": "https://www.7-zip.org/a/7z2606-x64.exe",
+  "sha256": "9b697f65ecc2d9b0152f5ee96d72dde522a7827690349d9307935dacf40f42ec",
+  "sizeBytes": 1659704,
+  "silentArgs": ["/S"]
+}
