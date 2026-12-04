@@ -9,8 +9,12 @@ import type { Result } from '@shared/result'
 import { detectPackageManagers, listInstalledPackages } from '../services/package-managers'
 import { toErrorMessage } from '../services/package-managers/command'
 import { detectionContext } from './context'
+import { registerStoragePathIpcHandlers } from './storage-paths'
 
 export function registerPackageManagerIpcHandlers(): void {
+  // 安装位置与包管理底座耦合，随该注册入口一并挂载；主进程入口仍只调用本函数。
+  registerStoragePathIpcHandlers()
+
   ipcMain.handle(
     IPC_CHANNELS.packageManagersDetect,
     async (): Promise<Result<PackageManagersDetection>> => {

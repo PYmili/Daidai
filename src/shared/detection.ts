@@ -24,6 +24,10 @@ export interface DetectionRule {
   readonly shortcutNames?: readonly string[]
   /** 环境变量展开后的精确文件路径。 */
   readonly knownPaths?: readonly string[]
+  /** Appx/MSIX 包名精确匹配（大小写不敏感）。 */
+  readonly appxNames?: readonly string[]
+  /** Appx/MSIX 包名前缀匹配（大小写不敏感），用于带版本号的包名。 */
+  readonly appxPrefixes?: readonly string[]
 }
 
 export interface ResolvedDetectionRule {
@@ -33,6 +37,8 @@ export interface ResolvedDetectionRule {
   readonly publishers: readonly string[]
   readonly shortcutNames: readonly string[]
   readonly knownPaths: readonly string[]
+  readonly appxNames: readonly string[]
+  readonly appxPrefixes: readonly string[]
 }
 
 const WINDOWS_APPS = String.raw
@@ -47,7 +53,9 @@ const DETECTION_RULE_BY_ITEM: Readonly<Record<string, DetectionRule>> = {
     knownPaths: [
       WINDOWS_APPS`%LOCALAPPDATA%\Programs\Microsoft VS Code\Code.exe`,
       WINDOWS_APPS`%ProgramFiles%\Microsoft VS Code\Code.exe`
-    ]
+    ],
+    // 只证明存在；Appx 包名不能证明是 Microsoft Store 渠道。
+    appxNames: ['Microsoft.VisualStudioCode']
   },
   cursor: {
     executables: ['cursor.exe'],
@@ -93,7 +101,8 @@ const DETECTION_RULE_BY_ITEM: Readonly<Record<string, DetectionRule>> = {
     uninstallNames: ['windows terminal'],
     publishers: ['microsoft'],
     shortcutNames: ['windows terminal'],
-    knownPaths: [WINDOWS_APPS`%LOCALAPPDATA%\Microsoft\WindowsApps\wt.exe`]
+    knownPaths: [WINDOWS_APPS`%LOCALAPPDATA%\Microsoft\WindowsApps\wt.exe`],
+    appxNames: ['Microsoft.WindowsTerminal']
   },
   powershell: {
     executables: ['pwsh.exe'],
@@ -102,7 +111,8 @@ const DETECTION_RULE_BY_ITEM: Readonly<Record<string, DetectionRule>> = {
     publishers: ['microsoft'],
     // “Windows PowerShell” 的快捷方式目标不是 pwsh.exe，不能按名字回退。
     shortcutNames: [],
-    knownPaths: [WINDOWS_APPS`%ProgramFiles%\PowerShell\7\pwsh.exe`]
+    knownPaths: [WINDOWS_APPS`%ProgramFiles%\PowerShell\7\pwsh.exe`],
+    appxNames: ['Microsoft.PowerShell']
   },
   'docker-desktop': {
     executables: ['docker.exe', 'docker desktop.exe'],
@@ -379,7 +389,9 @@ const DETECTION_RULE_BY_ITEM: Readonly<Record<string, DetectionRule>> = {
   },
   python: {
     uninstallNames: ['python'],
-    shortcutNames: []
+    shortcutNames: [],
+    // Python Store 包名带版本号，例如 PythonSoftwareFoundation.Python.3.12。
+    appxPrefixes: ['PythonSoftwareFoundation.Python.']
   },
   php: {
     uninstallNames: ['php'],
@@ -448,7 +460,9 @@ export function detectionRuleFor(item: SoftwareItem): ResolvedDetectionRule {
     uninstallExcludes: uniqueStrings(rule.uninstallExcludes ?? []),
     publishers: uniqueStrings(rule.publishers ?? []),
     shortcutNames: uniqueStrings(rule.shortcutNames ?? []),
-    knownPaths: uniqueStrings(rule.knownPaths ?? [])
+    knownPaths: uniqueStrings(rule.knownPaths ?? []),
+    appxNames: uniqueStrings(rule.appxNames ?? []),
+    appxPrefixes: uniqueStrings(rule.appxPrefixes ?? [])
   }
 }
 
@@ -517,7 +531,8 @@ const SOURCE_LABELS: Readonly<Record<InstalledSource, string>> = {
   'app-paths': 'App Paths',
   'start-menu': '开始菜单',
   'known-path': '安装目录',
-  executable: 'PATH'
+  executable: 'PATH',
+  appx: 'Microsoft Store / Appx'
 }
 
 const SOURCE_DESCRIPTIONS: Readonly<Record<InstalledSource, string>> = {
@@ -526,7 +541,8 @@ const SOURCE_DESCRIPTIONS: Readonly<Record<InstalledSource, string>> = {
   'app-paths': 'App Paths 注册的启动程序',
   'start-menu': '开始菜单快捷方式指向的程序',
   'known-path': '已知安装目录中存在可执行文件',
-  executable: 'PATH 中可执行'
+  executable: 'PATH 中可执行',
+  appx: '当前用户的 Appx/MSIX 包'
 }
 
 const SOURCE_PRIORITY: Readonly<Record<InstalledSource, number>> = {
@@ -534,8 +550,9 @@ const SOURCE_PRIORITY: Readonly<Record<InstalledSource, number>> = {
   'uninstall-registry': 1,
   'app-paths': 2,
   executable: 3,
-  'start-menu': 4,
-  'known-path': 5
+  appx: 4,
+  'start-menu': 5,
+  'known-path': 6
 }
 
 export function detectionSourceLabel(source: InstalledSource): string {

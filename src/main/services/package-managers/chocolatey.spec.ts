@@ -67,4 +67,25 @@ describe('chocolatey provider', () => {
   it('rejects unsafe package identifiers', () => {
     expect(() => buildChocolateyInstallArgs({ id: 'git&&calc' })).toThrow()
   })
+
+  it('passes the cache location only to install and upgrade commands', () => {
+    expect(buildChocolateyInstallArgs({ id: 'git' }, { cacheLocation: 'D:\\ChocoCache' })).toEqual([
+      'install',
+      'git',
+      '--yes',
+      '--no-progress',
+      '--cache-location=D:\\ChocoCache'
+    ])
+    expect(buildChocolateyUpgradeArgs({ id: 'git' }, { cacheLocation: 'D:\\ChocoCache' })).toEqual([
+      'upgrade',
+      'git',
+      '--yes',
+      '--no-progress',
+      '--cache-location=D:\\ChocoCache'
+    ])
+    expect(buildChocolateyInfoArgs({ id: 'git' })).toEqual(['info', 'git'])
+    expect(() =>
+      buildChocolateyInstallArgs({ id: 'git' }, { cacheLocation: 'bad\npath' })
+    ).toThrow()
+  })
 })

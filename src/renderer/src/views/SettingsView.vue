@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { RotateCw } from 'lucide-vue-next'
 import PageHeader from '@/components/layout/PageHeader.vue'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { StatusMark } from '@/components/ui/status-mark'
 import BootstrapDialog from '@/components/settings/BootstrapDialog.vue'
 import { SOFTWARE_CATEGORIES } from '@shared/catalog'
@@ -12,6 +13,12 @@ import type {
   PackageProviderId,
   ProviderStatus
 } from '@shared/package-managers'
+import type {
+  StoragePathFieldState,
+  StoragePathKey,
+  StoragePathSource,
+  StoragePathUpdate
+} from '@shared/storage-paths'
 import { useJobsStore } from '@/stores/jobs'
 import { usePackageManagersStore } from '@/stores/package-managers'
 
@@ -156,8 +163,112 @@ function setPreference(value: AutoProviderId | 'auto'): void {
   store.setPreference(value)
 }
 
+const storageDrafts = reactive<Record<StoragePathKey, string>>({
+  scoopRoot: '',
+  scoopGlobalRoot: '',
+  chocolateyRoot: '',
+  scoopCachePath: '',
+  chocolateyCachePath: ''
+})
+
+const storageErrors = reactive<Partial<Record<StoragePathKey, string>>>({})
+
+const storageFields = computed<readonly StoragePathFieldState[]>(
+  () => store.storageState?.fields ?? []
+)
+
+watch(
+  () => store.storageState,
+  (state) => {
+    if (state === null) {
+      return
+    }
+
+    for (const field of state.fields) {
+      storageDrafts[field.key] = field.preferredPath ?? field.path
+      delete storageErrors[field.key]
+    }
+  },
+  { immediate: true }
+)
+
+const SOURCE_LABELS: Record<StoragePathSource, string> = {
+  preference: '自定义',
+  env: '环境变量',
+  config: '配置文件',
+  default: '默认'
+}
+
+function sourceLabel(source: StoragePathSource): string {
+  return SOURCE_LABELS[source]
+}
+
+function sourceTone(source: StoragePathSource): 'accent' | 'muted' {
+  return source === 'preference' ? 'accent' : 'muted'
+}
+
+function draftFor(key: StoragePathKey): string {
+  return storageDrafts[key] ?? ''
+}
+
+function setDraft(key: StoragePathKey, value: string | number): void {
+  storageDrafts[key] = String(value)
+}
+
+function currentUpdate(): StoragePathUpdate {
+  const state = store.storageState
+  const byKey = new Map<StoragePathKey, StoragePathFieldState>(
+    state?.fields.map((field) => [field.key, field]) ?? []
+  )
+
+  return {
+    scoopRoot: byKey.get('scoopRoot')?.preferredPath ?? null,
+    scoopGlobalRoot: byKey.get('scoopGlobalRoot')?.preferredPath ?? null,
+    chocolateyRoot: byKey.get('chocolateyRoot')?.preferredPath ?? null,
+    scoopCachePath: byKey.get('scoopCachePath')?.preferredPath ?? null,
+    chocolateyCachePath: byKey.get('chocolateyCachePath')?.preferredPath ?? null
+  }
+}
+
+function withFieldValue(
+  update: StoragePathUpdate,
+  key: StoragePathKey,
+  value: string | null
+): StoragePathUpdate {
+  return { ...update, [key]: value }
+}
+
+async function applyField(field: StoragePathFieldState): Promise<void> {
+  delete storageErrors[field.key]
+  const value = draftFor(field.key).trim()
+  const error = await store.saveStoragePaths(
+    withFieldValue(currentUpdate(), field.key, value === '' ? null : value)
+  )
+
+  if (error !== null) {
+    storageErrors[field.key] = error
+  }
+}
+
+async function pickDirectory(field: StoragePathFieldState): Promise<void> {
+  const result = await window.api?.env.selectDirectory()
+
+  if (result !== undefined && result.ok && result.data !== null) {
+    storageDrafts[field.key] = result.data.path
+  }
+}
+
+async function resetStoragePaths(): Promise<void> {
+  for (const field of storageFields.value) {
+    delete storageErrors[field.key]
+  }
+
+  await store.resetStoragePaths()
+}
+
 onMounted(() => {
   void store.refresh()
+  void store.refreshStoragePaths()
 })
 </script>
 
@@ -341,6 +452,139 @@ onMounted(() => {
               {{ error.provider }}：{{ error.error }}
             </p>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="mt-6 border-y border-border-soft py-5" aria-labelledby="storage-heading">
+      <div
+        class="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(240px,380px)_minmax(0,1fr)] lg:items-start"
+      >
+        <div>
+          <h2 id="storage-heading" class="text-[16px] font-semibold text-ink">安装位置</h2>
+          <p class="mt-1 max-w-[42ch] text-[13px] leading-relaxed text-muted">
+            检测 Scoop 与 Chocolatey
+            当前使用的根目录和缓存目录。根目录只在底座未安装时可修改；已有软件不会被移动。
+          </p>
+          <p class="mt-4 max-w-[42ch] text-[13px] leading-relaxed text-muted">
+            偏好保存在 Daidai 用户数据目录。机器级路径会在底座安装脚本或逐项安装的 UAC
+            中应用，取消不会写入。
+          </p>
+        </div>
+
+        <div class="rounded-[6px] border border-border-soft bg-surface">
+          <div
+            v-if="store.storageLoading && store.storageState === null"
+            class="px-4 py-4 text-[13px] text-muted"
+            aria-live="polite"
+          >
+            正在读取安装位置…
+          </div>
+          <div
+            v-else-if="store.storageState === null"
+            class="px-4 py-4 text-[13px] leading-relaxed text-muted"
+          >
+            浏览器预览无法读取安装位置；请在 Daidai 桌面窗口中查看。
+          </div>
+          <template v-else>
+            <div
+              v-for="field in storageFields"
+              :key="field.key"
+              :data-testid="`storage-${field.key}`"
+              class="border-b border-rule px-4 py-4 last:border-b-0"
+            >
+              <div class="flex flex-wrap items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <p class="text-[13px] font-medium text-ink">{{ field.label }}</p>
+                  <p class="mt-0.5 text-[12px] leading-relaxed text-muted">
+                    {{ field.description }}
+                  </p>
+                </div>
+                <StatusMark :label="sourceLabel(field.source)" :tone="sourceTone(field.source)" />
+              </div>
+
+              <p class="mt-2 truncate font-mono text-[12px] text-ink" :title="field.path">
+                {{ field.path }}
+              </p>
+              <p
+                v-if="field.preferredPath !== null && field.preferredPath !== field.path"
+                class="mt-1 truncate font-mono text-[11px] text-muted"
+                :title="field.preferredPath"
+              >
+                偏好：{{ field.preferredPath }}（未生效）
+              </p>
+              <p
+                v-if="!field.editable && field.readOnlyReason"
+                class="mt-1 text-[12px] leading-relaxed text-muted"
+              >
+                {{ field.readOnlyReason }}
+              </p>
+
+              <div v-else class="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
+                <label :for="`storage-input-${field.key}`" class="sr-only">
+                  {{ field.label }}
+                </label>
+                <Input
+                  :id="`storage-input-${field.key}`"
+                  :model-value="draftFor(field.key)"
+                  class="min-w-0 flex-1 font-mono"
+                  :aria-describedby="
+                    storageErrors[field.key] ? `storage-error-${field.key}` : undefined
+                  "
+                  :aria-invalid="storageErrors[field.key] !== undefined"
+                  :disabled="store.storageSaving"
+                  @update:model-value="setDraft(field.key, $event)"
+                />
+                <div class="flex shrink-0 gap-2">
+                  <Button
+                    variant="outline"
+                    :disabled="store.storageSaving"
+                    @click="pickDirectory(field)"
+                  >
+                    选择目录
+                  </Button>
+                  <Button :disabled="store.storageSaving" @click="applyField(field)">应用</Button>
+                </div>
+              </div>
+
+              <p
+                v-if="storageErrors[field.key]"
+                :id="`storage-error-${field.key}`"
+                class="mt-1.5 text-[12px] leading-relaxed text-negative"
+                role="alert"
+              >
+                {{ storageErrors[field.key] }}
+              </p>
+              <p
+                v-if="field.editable && field.requiresElevation"
+                class="mt-1.5 text-[12px] leading-relaxed text-warning"
+              >
+                {{
+                  field.kind === 'cache'
+                    ? 'Daidai 安装/升级会通过 --cache-location 使用该目录；写入 Chocolatey 全局配置需要管理员。'
+                    : '安装底座时会通过提权脚本写入 ChocolateyInstall；取消不会写入。'
+                }}
+              </p>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+              <p class="text-[12px] text-positive" aria-live="polite">
+                {{ store.storageMessage ?? '' }}
+              </p>
+              <Button
+                variant="ghost"
+                size="sm"
+                :disabled="store.storageSaving"
+                @click="resetStoragePaths"
+              >
+                恢复默认
+              </Button>
+            </div>
+
+            <p v-if="store.storageError" class="px-4 pb-3 text-[12px] text-negative" role="alert">
+              {{ store.storageError }}
+            </p>
+          </template>
         </div>
       </div>
     </section>

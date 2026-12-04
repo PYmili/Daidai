@@ -12,6 +12,7 @@ export type InstalledSource =
   | 'start-menu'
   | 'known-path'
   | 'executable'
+  | 'appx'
 
 export interface DetectionEvidence {
   readonly source: InstalledSource

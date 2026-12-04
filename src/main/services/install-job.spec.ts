@@ -3,7 +3,8 @@
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { _resetStoragePathStateForTests } from './package-managers/storage-paths'
 import {
   detectScoopInstalledScope,
   parseBootstrapRequest,
@@ -66,6 +67,10 @@ describe('install job request parsing', () => {
 
 describe('Scoop installed scope detection', () => {
   let root = ''
+
+  beforeEach(() => {
+    _resetStoragePathStateForTests()
+  })
 
   afterEach(async () => {
     vi.unstubAllEnvs()

@@ -27,10 +27,20 @@ interface DetectionStartMenuFixture {
   target: string
 }
 
+interface DetectionAppxFixture {
+  name: string
+  version?: string | null
+  installLocation?: string | null
+  publisherDisplayName?: string | null
+  publisher?: string | null
+  packageFullName?: string | null
+}
+
 export interface DetectionFixture {
   uninstall?: readonly DetectionUninstallFixture[]
   appPaths?: readonly DetectionAppPathFixture[]
   startMenu?: readonly DetectionStartMenuFixture[]
+  appx?: readonly DetectionAppxFixture[]
 }
 
 interface DaidaiFixtures {
@@ -57,6 +67,8 @@ function isolatedEnv(root: string, realScan: boolean): Record<string, string> {
   env.HOME = join(root, 'UserProfile')
   env.DAIDAI_USER_DATA_DIR = join(root, 'UserData')
   env.DAIDAI_E2E_ENV_FILE = join(root, 'UserData', 'e2e-env.json')
+  env.DAIDAI_E2E_STORAGE_PATHS_FILE = join(root, 'UserData', 'storage-paths.json')
+  env.DAIDAI_E2E_SKIP_STORAGE_PATH_APPLY = '1'
   env.DAIDAI_ALLOW_NARROW_WINDOW = '1'
 
   if (realScan) {
@@ -70,6 +82,11 @@ function isolatedEnv(root: string, realScan: boolean): Record<string, string> {
     env.DAIDAI_E2E_SKIP_EXECUTABLE_PROBE = '1'
     env.DAIDAI_E2E_SKIP_PACKAGE_MANAGER_LISTS = '1'
     env.DAIDAI_E2E_SKIP_KNOWN_PATHS = '1'
+    // 包管理器根目录也固定到临时目录，避免读写宿主机真实安装。
+    env.SCOOP = join(root, 'Tools', 'Scoop')
+    env.SCOOP_GLOBAL = join(root, 'Tools', 'ScoopGlobal')
+    env.ChocolateyInstall = join(root, 'Tools', 'Chocolatey')
+    env.SCOOP_CACHE = join(root, 'Tools', 'ScoopCache')
   }
   env.TEMP = join(root, 'Temp')
   env.TMP = join(root, 'Temp')
@@ -127,6 +144,15 @@ interface ResolvedStartMenuFixture {
   target: string
 }
 
+interface ResolvedAppxFixture {
+  name: string
+  version: string | null
+  installLocation: string | null
+  publisher: string | null
+  publisherDisplayName: string | null
+  packageFullName: string | null
+}
+
 /**
  * 把带 `__E2E_ROOT__` 前缀的夹具写成主进程可读取的 JSON，并创建对应目录/空文件，
  * 让 `detectWindowsSoftware` 的存在性校验成立。默认写出空清单。
@@ -172,7 +198,27 @@ async function writeDetectionFixture(
     })
   }
 
-  await writeFile(file, `${JSON.stringify({ uninstall, appPaths, startMenu }, null, 2)}\n`, 'utf8')
+  const appx: ResolvedAppxFixture[] = []
+
+  for (const entry of detection.appx ?? []) {
+    appx.push({
+      name: entry.name,
+      version: entry.version ?? null,
+      installLocation:
+        entry.installLocation === undefined || entry.installLocation === null
+          ? null
+          : await materializeDirectory(entry.installLocation, root),
+      publisher: entry.publisher ?? null,
+      publisherDisplayName: entry.publisherDisplayName ?? null,
+      packageFullName: entry.packageFullName ?? null
+    })
+  }
+
+  await writeFile(
+    file,
+    `${JSON.stringify({ uninstall, appPaths, startMenu, appx }, null, 2)}\n`,
+    'utf8'
+  )
 }
 
 export const test = base.extend<DaidaiFixtures>({

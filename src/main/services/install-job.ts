@@ -38,11 +38,16 @@ import {
 import {
   CommandExecutionError,
   refreshProcessPath,
-  runCommand,
+  runChocolatey,
   runScoop,
   runScoopStreaming,
   toErrorMessage
 } from './package-managers/command'
+import {
+  currentStoragePathPreferences,
+  currentStoragePaths,
+  ensureStoragePaths
+} from './package-managers/storage-paths'
 import {
   buildScoopBucketAddArgs,
   buildScoopInfoArgs,
@@ -218,7 +223,7 @@ function psArray(values: readonly string[]): string {
  * 全局应用在 %ProgramData%\\scoop\\apps（或 SCOOP_GLOBAL），否则按用户级处理。
  */
 export function detectScoopInstalledScope(ref: PackageRef): InstallScope {
-  const globalRoot = process.env.SCOOP_GLOBAL ?? 'C:\\ProgramData\\scoop'
+  const globalRoot = currentStoragePaths().scoopGlobalRoot
   return existsSync(join(globalRoot, 'apps', ref.id)) ? 'global' : 'user'
 }
 
@@ -304,7 +309,7 @@ async function verifyPackageExists(plan: InstallPlanItem): Promise<void> {
     return
   }
 
-  await runCommand('choco', buildChocolateyInfoArgs(plan.packageRef), INFO_TIMEOUT_MS)
+  await runChocolatey(buildChocolateyInfoArgs(plan.packageRef), INFO_TIMEOUT_MS)
 }
 
 async function verifyInstalled(
@@ -380,9 +385,13 @@ async function runElevatedProviderCommand(
 
   const command = provider === 'scoop' ? 'scoop' : 'choco'
   const validCodes = allowRebootCode ? '$code -ne 0 -and $code -ne 3010' : '$code -ne 0'
+  const paths = currentStoragePaths()
   const script = [
     "$ErrorActionPreference = 'Stop'",
     "$ProgressPreference = 'SilentlyContinue'",
+    `$env:SCOOP = ${psLiteral(paths.scoopRoot)}`,
+    `$env:SCOOP_GLOBAL = ${psLiteral(paths.scoopGlobalRoot)}`,
+    `$env:ChocolateyInstall = ${psLiteral(paths.chocolateyRoot)}`,
     `$arguments = ${psArray(args)}`,
     `& ${command} @arguments`,
     '$code = $LASTEXITCODE',
@@ -450,7 +459,10 @@ async function performInstall(
           version: plan.version,
           global: plan.scope === 'global'
         })
-      : buildChocolateyInstallArgs(plan.packageRef, { version: plan.version })
+      : buildChocolateyInstallArgs(plan.packageRef, {
+          version: plan.version,
+          cacheLocation: currentStoragePathPreferences().chocolateyCachePath
+        })
 
   emitProgress(
     emit,
@@ -533,7 +545,9 @@ async function performPackageAction(
         : buildChocolateyUninstallArgs(ref)
       : request.provider === 'scoop'
         ? buildScoopUpdateArgs(ref, { global: scope === 'global' })
-        : buildChocolateyUpgradeArgs(ref)
+        : buildChocolateyUpgradeArgs(ref, {
+            cacheLocation: currentStoragePathPreferences().chocolateyCachePath
+          })
 
   emitProgress(
     emit,
@@ -613,6 +627,7 @@ export async function runInstallJob(
   const controller = new AbortController()
   controllers.set(request.jobId, controller)
 
+  await ensureStoragePaths(context.daidaiUserDataPath)
   await refreshProcessPath()
   const detection = await detectPackageManagers(context)
   const planResult = buildInstallPlan(request.items, request.preference)
@@ -786,6 +801,7 @@ export async function runPackageAction(
   const controller = new AbortController()
   controllers.set(request.jobId, controller)
 
+  await ensureStoragePaths(context.daidaiUserDataPath)
   await refreshProcessPath()
   const detection = await detectPackageManagers(context)
   const item = findSoftwareItem(request.itemId)
@@ -890,6 +906,7 @@ export async function runBootstrap(
   controllers.set(request.jobId, controller)
 
   try {
+    await ensureStoragePaths(context.daidaiUserDataPath)
     await refreshProcessPath()
 
     const result = await bootstrapProvider(request.provider, (phase, message) => {

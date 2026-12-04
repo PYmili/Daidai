@@ -7,6 +7,8 @@ import {
   DETECTION_RULES,
   containsNameToken,
   detectionRuleFor,
+  detectionSourceDescription,
+  detectionSourceLabel,
   detectionSourcePriority,
   matchesDetectedName,
   matchesDetectedPublisher,
@@ -211,12 +213,27 @@ describe('detection rules', () => {
     expect(ruleFor('node-current').executables).toEqual([])
   })
 
+  it('configures Appx package mappings for verified catalog items', () => {
+    expect(ruleFor('windows-terminal').appxNames).toEqual(['Microsoft.WindowsTerminal'])
+    expect(ruleFor('powershell').appxNames).toEqual(['Microsoft.PowerShell'])
+    expect(ruleFor('vscode').appxNames).toEqual(['Microsoft.VisualStudioCode'])
+    expect(ruleFor('python').appxPrefixes).toEqual(['PythonSoftwareFoundation.Python.'])
+    expect(ruleFor('sqlite').appxNames).toEqual([])
+    expect(ruleFor('sqlite').appxPrefixes).toEqual([])
+  })
+
+  it('labels Appx evidence as the current user store packages', () => {
+    expect(detectionSourceLabel('appx')).toBe('Microsoft Store / Appx')
+    expect(detectionSourceDescription('appx')).toBe('当前用户的 Appx/MSIX 包')
+  })
+
   it('orders sources from most to least authoritative', () => {
     const sources = [
       'package-manager',
       'uninstall-registry',
       'app-paths',
       'executable',
+      'appx',
       'start-menu',
       'known-path'
     ] as const

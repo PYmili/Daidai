@@ -28,6 +28,7 @@ import type {
 import type { CreatePresetRequest, Preset } from '@shared/presets'
 import type { Result } from '@shared/result'
 import type { RunLogEntry, RunLogQuery } from '@shared/runs'
+import type { StoragePathState, StoragePathUpdate } from '@shared/storage-paths'
 import type { SystemInfo } from '@shared/system'
 
 /**
@@ -52,6 +53,11 @@ export interface DaidaiApi {
     upgrade(request: PackageActionRequest): Promise<Result<InstallJobResult>>
     cancel(request: CancelJobRequest): Promise<Result<{ cancelled: boolean }>>
     onProgress(listener: (event: InstallProgressEvent) => void): () => void
+  }
+  readonly storagePaths: {
+    get(): Promise<Result<StoragePathState>>
+    set(update: StoragePathUpdate): Promise<Result<StoragePathState>>
+    reset(): Promise<Result<StoragePathState>>
   }
   readonly mirrors: {
     list(): Promise<Result<MirrorTargetState[]>>

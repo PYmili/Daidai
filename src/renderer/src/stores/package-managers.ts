@@ -10,6 +10,7 @@ import type {
   PackageProviderId,
   ProviderStatus
 } from '@shared/package-managers'
+import type { StoragePathState, StoragePathUpdate } from '@shared/storage-paths'
 import type { SystemInfo } from '@shared/system'
 
 export const PREFERENCE_STORAGE_KEY = 'daidai.package-manager-preference'
@@ -35,6 +36,11 @@ export const usePackageManagersStore = defineStore('package-managers', () => {
   const error = ref<string | null>(null)
   const detectionAvailable = ref(false)
   const hasDetected = ref(false)
+  const storageState = ref<StoragePathState | null>(null)
+  const storageLoading = ref(false)
+  const storageSaving = ref(false)
+  const storageError = ref<string | null>(null)
+  const storageMessage = ref<string | null>(null)
 
   const statusById = computed<Partial<Record<PackageProviderId, ProviderStatus>>>(() => {
     const map: Partial<Record<PackageProviderId, ProviderStatus>> = {}
@@ -125,6 +131,95 @@ export const usePackageManagersStore = defineStore('package-managers', () => {
     }
   }
 
+  async function refreshStoragePaths(): Promise<void> {
+    const api = window.api?.storagePaths
+
+    if (api === undefined) {
+      storageState.value = null
+      return
+    }
+
+    storageLoading.value = true
+    storageError.value = null
+
+    try {
+      const result = await api.get()
+
+      if (!result.ok) {
+        storageError.value = result.error.message
+        return
+      }
+
+      storageState.value = result.data
+    } catch (cause) {
+      storageError.value = cause instanceof Error ? cause.message : '安装位置读取失败。'
+    } finally {
+      storageLoading.value = false
+    }
+  }
+
+  async function saveStoragePaths(update: StoragePathUpdate): Promise<string | null> {
+    const api = window.api?.storagePaths
+
+    if (api === undefined) {
+      return '此功能需要在 Daidai 桌面窗口中运行。'
+    }
+
+    storageSaving.value = true
+    storageError.value = null
+    storageMessage.value = null
+
+    try {
+      const result = await api.set(update)
+
+      if (!result.ok) {
+        storageError.value = result.error.message
+        return result.error.message
+      }
+
+      storageState.value = result.data
+      storageMessage.value = '已保存'
+      return null
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : '安装位置保存失败。'
+      storageError.value = message
+      return message
+    } finally {
+      storageSaving.value = false
+    }
+  }
+
+  async function resetStoragePaths(): Promise<string | null> {
+    const api = window.api?.storagePaths
+
+    if (api === undefined) {
+      return '此功能需要在 Daidai 桌面窗口中运行。'
+    }
+
+    storageSaving.value = true
+    storageError.value = null
+    storageMessage.value = null
+
+    try {
+      const result = await api.reset()
+
+      if (!result.ok) {
+        storageError.value = result.error.message
+        return result.error.message
+      }
+
+      storageState.value = result.data
+      storageMessage.value = '已恢复默认'
+      return null
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : '安装位置恢复失败。'
+      storageError.value = message
+      return message
+    } finally {
+      storageSaving.value = false
+    }
+  }
+
   return {
     preference,
     system,
@@ -137,12 +232,20 @@ export const usePackageManagersStore = defineStore('package-managers', () => {
     error,
     detectionAvailable,
     hasDetected,
+    storageState,
+    storageLoading,
+    storageSaving,
+    storageError,
+    storageMessage,
     statusById,
     installedByItem,
     installedItemCount,
     installedFor,
     isInstalled,
     setPreference,
-    refresh
+    refresh,
+    refreshStoragePaths,
+    saveStoragePaths,
+    resetStoragePaths
   }
 })

@@ -26,6 +26,7 @@ import {
   refreshProcessPath,
   type ExecutableMatch
 } from './package-managers/command'
+import { ensureStoragePaths } from './package-managers/storage-paths'
 import { getSystemInfo } from './system'
 
 const PROVIDERS: readonly PackageProviderId[] = ['scoop', 'chocolatey', 'daidai']
@@ -137,6 +138,7 @@ export function mergeScanInstalled(
 export async function scanEnvironment(
   context: PackageManagerDetectionContext
 ): Promise<EnvironmentScan> {
+  await ensureStoragePaths(context.daidaiUserDataPath)
   await refreshProcessPath()
 
   const skipPackageLists = process.env.DAIDAI_E2E_SKIP_PACKAGE_MANAGER_LISTS === '1'

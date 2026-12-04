@@ -32,6 +32,11 @@ const api: DaidaiApi = {
       }
     }
   },
+  storagePaths: {
+    get: () => ipcRenderer.invoke(IPC_CHANNELS.storagePathsGet),
+    set: (update) => ipcRenderer.invoke(IPC_CHANNELS.storagePathsSet, update),
+    reset: () => ipcRenderer.invoke(IPC_CHANNELS.storagePathsReset)
+  },
   mirrors: {
     list: () => ipcRenderer.invoke(IPC_CHANNELS.mirrorsList),
     apply: (request) => ipcRenderer.invoke(IPC_CHANNELS.mirrorsApply, request),

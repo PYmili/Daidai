@@ -14,6 +14,7 @@ import {
   parseWindowsInventory,
   readWindowsInventory,
   type AppPathEntry,
+  type AppxEntry,
   type DetectedWindowsSoftware,
   type StartMenuEntry,
   type UninstallEntry,
@@ -89,6 +90,21 @@ function startMenu(name: string, target: string): StartMenuEntry {
   return { name, target }
 }
 
+function appxEntry(
+  name: string,
+  version: string | null = '1.0.0.0',
+  installLocation: string | null = 'C:\\Program Files\\WindowsApps'
+): AppxEntry {
+  return {
+    name,
+    version,
+    installLocation,
+    publisher: 'CN=Microsoft Corporation',
+    publisherDisplayName: 'Microsoft Corporation',
+    packageFullName: `${name}_1.0.0.0_x64__8wekyb3d8bbwe`
+  }
+}
+
 describe('parseWindowsInventory', () => {
   it('accepts BOM, CJK text and single objects', () => {
     const raw = `\uFEFF${JSON.stringify({
@@ -100,7 +116,15 @@ describe('parseWindowsInventory', () => {
         displayIcon: '"C:\\Apps\\WeChat\\WeChat.exe",0'
       },
       appPaths: { executableName: 'wechat.exe', path: 'C:\\Apps\\WeChat\\WeChat.exe' },
-      startMenu: { name: '微信', target: 'C:\\Apps\\WeChat\\WeChat.exe' }
+      startMenu: { name: '微信', target: 'C:\\Apps\\WeChat\\WeChat.exe' },
+      appx: {
+        name: 'Microsoft.WindowsTerminal',
+        version: '1.21.2911.0',
+        installLocation: 'C:\\Program Files\\WindowsApps\\Microsoft.WindowsTerminal',
+        publisher: 'CN=Microsoft Corporation',
+        publisherDisplayName: 'Microsoft Corporation',
+        packageFullName: 'Microsoft.WindowsTerminal_1.21.2911.0_x64__8wekyb3d8bbwe'
+      }
     })}`
 
     const parsed = parseWindowsInventory(raw)
@@ -112,10 +136,51 @@ describe('parseWindowsInventory', () => {
       { executableName: 'wechat.exe', path: 'C:\\Apps\\WeChat\\WeChat.exe' }
     ])
     expect(parsed.startMenu).toEqual([{ name: '微信', target: 'C:\\Apps\\WeChat\\WeChat.exe' }])
+    expect(parsed.appx).toEqual([
+      {
+        name: 'Microsoft.WindowsTerminal',
+        version: '1.21.2911.0',
+        installLocation: 'C:\\Program Files\\WindowsApps\\Microsoft.WindowsTerminal',
+        publisher: 'CN=Microsoft Corporation',
+        publisherDisplayName: 'Microsoft Corporation',
+        packageFullName: 'Microsoft.WindowsTerminal_1.21.2911.0_x64__8wekyb3d8bbwe'
+      }
+    ])
+  })
+
+  it('parses Appx arrays and drops malformed or duplicate packages', () => {
+    const parsed = parseWindowsInventory(
+      JSON.stringify({
+        appx: [
+          {
+            name: 'Microsoft.PowerShell',
+            version: '7.4.6.0',
+            installLocation: 'C:\\Program Files\\WindowsApps\\Microsoft.PowerShell',
+            publisher: 'CN=Microsoft Corporation',
+            publisherDisplayName: 'Microsoft Corporation',
+            packageFullName: 'Microsoft.PowerShell_7.4.6.0_x64__8wekyb3d8bbwe'
+          },
+          {
+            name: 'Microsoft.PowerShell',
+            version: '7.4.6.0',
+            installLocation: 'C:\\Program Files\\WindowsApps\\Microsoft.PowerShell',
+            publisher: 'CN=Microsoft Corporation',
+            publisherDisplayName: 'Microsoft Corporation',
+            packageFullName: 'Microsoft.PowerShell_7.4.6.0_x64__8wekyb3d8bbwe'
+          },
+          { name: '' },
+          { version: '1.0.0.0' }
+        ]
+      })
+    )
+
+    expect(parsed.appx).toHaveLength(1)
+    expect(parsed.appx[0]?.name).toBe('Microsoft.PowerShell')
+    expect(parsed.appx[0]?.version).toBe('7.4.6.0')
   })
 
   it('returns empty sections for empty or malformed sections', () => {
-    const empty = { uninstall: [], appPaths: [], startMenu: [] }
+    const empty = { uninstall: [], appPaths: [], startMenu: [], appx: [] }
 
     expect(parseWindowsInventory('')).toEqual(empty)
     expect(parseWindowsInventory('   ')).toEqual(empty)
@@ -445,6 +510,65 @@ describe('detectWindowsSoftware', () => {
     const results = detect(inventory({ startMenu: [startMenu('Sublime Text', target)] }), [target])
 
     expect(itemIds(results)).toContain('sublime-text')
+  })
+
+  it('detects Appx packages by exact name without requiring file access', () => {
+    const terminalLocation =
+      'C:\\Program Files\\WindowsApps\\Microsoft.WindowsTerminal_1.21.2911.0_x64__8wekyb3d8bbwe'
+    const results = detect(
+      inventory({
+        appx: [appxEntry('Microsoft.WindowsTerminal', '1.21.2911.0', terminalLocation)]
+      }),
+      []
+    )
+
+    expect(itemIds(results)).toEqual(['windows-terminal'])
+    expect(evidenceFor(results, 'windows-terminal')[0]).toMatchObject({
+      source: 'appx',
+      provider: null,
+      name: 'Microsoft.WindowsTerminal',
+      version: '1.21.2911.0',
+      path: terminalLocation,
+      detail: 'Microsoft Corporation'
+    })
+  })
+
+  it('matches Appx package names case-insensitively and by configured prefix', () => {
+    const results = detect(
+      inventory({
+        appx: [
+          appxEntry('microsoft.powershell', '7.4.6.0'),
+          appxEntry('PythonSoftwareFoundation.Python.3.12', '3.12.8.0')
+        ]
+      }),
+      []
+    )
+
+    expect(itemIds(results)).toContain('powershell')
+    expect(itemIds(results)).toContain('python')
+    expect(evidenceFor(results, 'powershell')[0]).toMatchObject({
+      source: 'appx',
+      version: '7.4.6.0'
+    })
+    expect(evidenceFor(results, 'python')[0]).toMatchObject({
+      source: 'appx',
+      version: '3.12.8.0'
+    })
+  })
+
+  it('does not report Appx packages without a configured mapping', () => {
+    const results = detect(
+      inventory({
+        appx: [
+          appxEntry('Microsoft.WindowsTerminalPreview'),
+          appxEntry('Microsoft.SomeUnrelatedApp'),
+          appxEntry('PythonSoftwareFoundation.SomethingElse')
+        ]
+      }),
+      []
+    )
+
+    expect(itemIds(results)).toEqual([])
   })
 
   it('ignores non-executable shortcut targets and excluded shortcut names', () => {

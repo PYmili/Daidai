@@ -1,6 +1,7 @@
 import { execFile, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { currentStoragePathPreferences, currentStoragePaths } from './storage-paths'
 
 const DEFAULT_TIMEOUT_MS = 15_000
 const DEFAULT_POWERSHELL_TIMEOUT_MS = 20_000
@@ -38,7 +39,8 @@ export function toErrorMessage(error: unknown): string {
 export function runCommand(
   file: string,
   args: readonly string[],
-  timeoutMs = DEFAULT_TIMEOUT_MS
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  env?: NodeJS.ProcessEnv
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     execFile(
@@ -48,7 +50,8 @@ export function runCommand(
         encoding: 'utf8',
         maxBuffer: MAX_BUFFER,
         timeout: timeoutMs,
-        windowsHide: true
+        windowsHide: true,
+        ...(env === undefined ? {} : { env })
       },
       (error, stdout, stderr) => {
         if (error) {
@@ -112,6 +115,7 @@ export function runCommandStreaming(
     readonly timeoutMs?: number
     readonly onLine?: (line: string) => void
     readonly onStderr?: (line: string) => void
+    readonly env?: NodeJS.ProcessEnv
   } = {}
 ): Promise<StreamingResult> {
   const timeoutMs = options.timeoutMs ?? 30 * 60_000
@@ -119,7 +123,8 @@ export function runCommandStreaming(
   return new Promise((resolve, reject) => {
     const child = spawn(file, [...args], {
       windowsHide: true,
-      stdio: ['ignore', 'pipe', 'pipe']
+      stdio: ['ignore', 'pipe', 'pipe'],
+      ...(options.env === undefined ? {} : { env: options.env })
     })
 
     let stdout = ''
@@ -204,11 +209,38 @@ export function runCommandStreaming(
 }
 
 /**
+ * 子进程显式使用已解析的 Scoop 根目录，避免 PATH 指向旧安装。
+ * SCOOP_CACHE 只在用户设置了缓存偏好时注入，作为运行时覆盖而非持久配置。
+ */
+export function scoopProcessEnv(): NodeJS.ProcessEnv {
+  const paths = currentStoragePaths()
+  const preferences = currentStoragePathPreferences()
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    SCOOP: paths.scoopRoot,
+    SCOOP_GLOBAL: paths.scoopGlobalRoot
+  }
+
+  if (preferences.scoopCachePath !== null) {
+    env.SCOOP_CACHE = paths.scoopCachePath
+  }
+
+  return env
+}
+
+export function chocolateyProcessEnv(): NodeJS.ProcessEnv {
+  return {
+    ...process.env,
+    ChocolateyInstall: currentStoragePaths().chocolateyRoot
+  }
+}
+
+/**
  * Scoop 通过 .cmd shim 暴露，Node 的 execFile 不能直接执行 .cmd，
  * 因此使用固定的 cmd.exe 包装；调用方必须先校验包标识。
  */
 export function runScoop(args: readonly string[], timeoutMs = DEFAULT_TIMEOUT_MS): Promise<string> {
-  return runCommand('cmd.exe', ['/d', '/s', '/c', 'scoop', ...args], timeoutMs)
+  return runCommand('cmd.exe', ['/d', '/s', '/c', 'scoop', ...args], timeoutMs, scoopProcessEnv())
 }
 
 export function runScoopStreaming(
@@ -219,7 +251,17 @@ export function runScoopStreaming(
     readonly onStderr?: (line: string) => void
   }
 ): Promise<StreamingResult> {
-  return runCommandStreaming('cmd.exe', ['/d', '/s', '/c', 'scoop', ...args], options)
+  return runCommandStreaming('cmd.exe', ['/d', '/s', '/c', 'scoop', ...args], {
+    ...options,
+    env: scoopProcessEnv()
+  })
+}
+
+export function runChocolatey(
+  args: readonly string[],
+  timeoutMs = DEFAULT_TIMEOUT_MS
+): Promise<string> {
+  return runCommand('choco', args, timeoutMs, chocolateyProcessEnv())
 }
 
 export function runPowerShellFile(
@@ -279,14 +321,11 @@ export async function refreshProcessPath(): Promise<void> {
       .map((entry) => entry.trim())
       .filter((entry) => entry !== '')
 
-    const userProfile = process.env.USERPROFILE ?? ''
-    const scoopRoot = process.env.SCOOP ?? (userProfile === '' ? '' : join(userProfile, 'scoop'))
-    const scoopGlobalRoot = process.env.SCOOP_GLOBAL ?? 'C:\\ProgramData\\scoop'
-    const chocolateyRoot = process.env.ChocolateyInstall ?? 'C:\\ProgramData\\chocolatey'
+    const paths = currentStoragePaths()
     const extra = [
-      scoopRoot === '' ? '' : join(scoopRoot, 'shims'),
-      join(scoopGlobalRoot, 'shims'),
-      join(chocolateyRoot, 'bin')
+      join(paths.scoopRoot, 'shims'),
+      join(paths.scoopGlobalRoot, 'shims'),
+      join(paths.chocolateyRoot, 'bin')
     ].filter((entry) => entry !== '')
 
     const seen = new Set<string>()
@@ -307,22 +346,23 @@ export async function refreshProcessPath(): Promise<void> {
 }
 
 function knownExecutablePaths(name: string): string[] {
-  const userProfile = process.env.USERPROFILE ?? ''
-  const scoopRoot = process.env.SCOOP ?? join(userProfile, 'scoop')
-  const chocolateyRoot = process.env.ChocolateyInstall ?? 'C:\\ProgramData\\chocolatey'
+  const paths = currentStoragePaths()
 
   if (name === 'scoop') {
-    return [join(scoopRoot, 'shims', 'scoop.cmd'), join(scoopRoot, 'shims', 'scoop.ps1')]
+    return [
+      join(paths.scoopRoot, 'shims', 'scoop.cmd'),
+      join(paths.scoopRoot, 'shims', 'scoop.ps1')
+    ]
   }
 
   if (name === 'choco') {
-    return [join(chocolateyRoot, 'bin', 'choco.exe')]
+    return [join(paths.chocolateyRoot, 'bin', 'choco.exe')]
   }
 
   return [
-    join(scoopRoot, 'shims', `${name}.exe`),
-    join(scoopRoot, 'shims', `${name}.cmd`),
-    join(chocolateyRoot, 'bin', `${name}.exe`)
+    join(paths.scoopRoot, 'shims', `${name}.exe`),
+    join(paths.scoopRoot, 'shims', `${name}.cmd`),
+    join(paths.chocolateyRoot, 'bin', `${name}.exe`)
   ]
 }
 
