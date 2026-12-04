@@ -1,16 +1,16 @@
 # Daidai 测试指南
 
-本文件是日常开发和验收的入口。应用已接入真实扫描、Scoop/Chocolatey 底座安装、UAC 提权、软件安装队列、镜像源、环境变量、配置方案与运行记录；**不要在宿主机上执行真实安装、卸载、升级或 UAC**。需要验证真实安装行为时，使用 VMware Windows 11 隔离环境，见 [VMware Windows 11 测试手册](testing/vmware-windows11.md)。
+本文件是日常开发和验收的入口。应用已接入真实扫描、Scoop/Chocolatey 底座安装、Daidai 直装引擎、UAC 提权、软件安装队列、安装位置自定义、镜像源、环境变量、配置方案与运行记录；**不要在宿主机上执行真实安装、卸载、升级、下载或 UAC**。需要验证真实安装行为时，使用 VMware Windows 11 隔离环境，见 [VMware Windows 11 测试手册](testing/vmware-windows11.md)。
 
 ## 1. 测试分层
 
-| 层级          | 位置                            | 运行环境                | 命令                                                                                   | 作用                                                                 |
-| ------------- | ------------------------------- | ----------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| 单元/组件测试 | `src/**/*.spec.ts`              | 本机 / Windows CI       | `pnpm test`                                                                            | 目录、解析器、命令构造、安装计划、镜像写入、环境变量、配置方案、日志 |
-| Electron E2E  | `tests/e2e/`                    | 本机桌面 / Windows CI   | `pnpm test:e2e`                                                                        | 启动构建后的 Electron，验证真实扫描、镜像写入、环境变量、配置与记录  |
-| UI 截图       | `tests/e2e/screenshots.spec.ts` | 本机桌面                | `DAIDAI_CAPTURE_SCREENSHOTS=1 pnpm exec playwright test tests/e2e/screenshots.spec.ts` | 生成 `docs/reports/assets/` 下的验收截图；CI 默认跳过                |
-| VM 手动验收   | `docs/testing/`                 | VMware Windows 11       | `pnpm build:portable` 后复制到 VM                                                      | 隔离验证真实安装、UAC、PATH/注册表变化、失败与取消                   |
-| CI            | `.github/workflows/ci.yml`      | GitHub `windows-latest` | 推送/PR 自动执行                                                                       | typecheck、lint、test、build、Electron E2E、便携版打包               |
+| 层级          | 位置                            | 运行环境                | 命令                                                                                   | 作用                                                                                                      |
+| ------------- | ------------------------------- | ----------------------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| 单元/组件测试 | `src/**/*.spec.ts`              | 本机 / Windows CI       | `pnpm test`                                                                            | 目录、解析器、Daidai 清单/下载/解压/记录、安装计划、镜像写入、环境变量、配置方案、日志                    |
+| Electron E2E  | `tests/e2e/`                    | 本机桌面 / Windows CI   | `pnpm test:e2e`                                                                        | 启动构建后的 Electron，验证真实扫描、Daidai 清单/安装位置、手动标记、Appx、镜像写入、环境变量、配置与记录 |
+| UI 截图       | `tests/e2e/screenshots.spec.ts` | 本机桌面                | `DAIDAI_CAPTURE_SCREENSHOTS=1 pnpm exec playwright test tests/e2e/screenshots.spec.ts` | 生成 `docs/reports/assets/` 下的验收截图；CI 默认跳过                                                     |
+| VM 手动验收   | `docs/testing/`                 | VMware Windows 11       | `pnpm build:portable` 后复制到 VM                                                      | 隔离验证真实安装、UAC、PATH/注册表变化、失败与取消                                                        |
+| CI            | `.github/workflows/ci.yml`      | GitHub `windows-latest` | 推送/PR 自动执行                                                                       | typecheck、lint、test、build、Electron E2E、便携版打包                                                    |
 
 原则：
 
@@ -48,7 +48,8 @@ pnpm test:e2e
 - 把 `APPDATA`、`LOCALAPPDATA`、`USERPROFILE`、`HOME`、`TEMP`、`TMP` 重定向到 `%TEMP%\daidai-e2e-*`。
 - 通过 `DAIDAI_USER_DATA_DIR` 让主进程在 ready 前 `app.setPath('userData'/'sessionData')`，并配合 `--user-data-dir`，确保 localStorage/缓存/配置方案/运行日志都不污染真实 `%APPDATA%`。
 - 通过 `DAIDAI_E2E_ENV_FILE` 把用户级环境变量读写重定向到临时 JSON，避免读写真实 `HKCU\Environment`。
-- 通过 `DAIDAI_E2E_DETECTION_FILE` 把 Windows 卸载注册表/App Paths/开始菜单检测重定向到临时 JSON，默认空清单，避免读取真实注册表/开始菜单；同时设置 `DAIDAI_E2E_SKIP_EXECUTABLE_PROBE=1` 跳过 `where.exe`、`DAIDAI_E2E_SKIP_PACKAGE_MANAGER_LISTS=1` 跳过 Scoop/Chocolatey/Daidai 包列表、`DAIDAI_E2E_SKIP_KNOWN_PATHS=1` 跳过 Program Files 等真实安装目录，保证夹具结果确定。
+- 通过 `DAIDAI_E2E_DETECTION_FILE` 把 Windows 卸载注册表/App Paths/开始菜单/Appx 检测重定向到临时 JSON，默认空清单，避免读取真实系统；同时设置 `DAIDAI_E2E_SKIP_EXECUTABLE_PROBE=1` 跳过 `where.exe`、`DAIDAI_E2E_SKIP_PACKAGE_MANAGER_LISTS=1` 跳过 Scoop/Chocolatey/Daidai 包列表、`DAIDAI_E2E_SKIP_KNOWN_PATHS=1` 跳过 Program Files 等真实安装目录，保证夹具结果确定。
+- 通过 `DAIDAI_E2E_MANUAL_INSTALLED_FILE` 与 `DAIDAI_E2E_STORAGE_PATHS_FILE` 把手动标记与安装位置偏好重定向到临时文件；设置 `DAIDAI_E2E_SKIP_STORAGE_PATH_APPLY=1`，并把 `SCOOP`/`SCOOP_GLOBAL`/`ChocolateyInstall`/`SCOOP_CACHE` 指到临时目录。
 - 设置 `DAIDAI_ALLOW_NARROW_WINDOW=1`，允许在 E2E 中把窗口缩到 390 宽验证响应式布局；生产窗口仍保持 1080 最小宽度。
 - 删除可能由 CI 注入的 `ELECTRON_RUN_AS_NODE`，避免 Electron 以纯 Node 模式启动。
 - 使用 `--disable-gpu`，减少 Windows CI/虚拟机上的 GPU 启动问题。
@@ -70,14 +71,17 @@ HTML 报告在 `playwright-report/`，失败截图和测试产物在 `test-resul
 | 启动与真实扫描 | 真实主机名/Windows 版本/已安装数量；无“示例本机”；空选择时按钮禁用 |
 | 选择与安装确认 | 搜索 Zig、勾选、`开始安装（1）`、确认弹窗列出底座/版本/路径        |
 | 逐项设置校验   | 非法版本被拦截、保存禁用；合法版本可保存；弹窗关闭                 |
-| 设置页底座状态 | Daidai 只读；Scoop/Chocolatey 状态；偏好自动                       |
-| 多来源检测     | GUI 软件未在 PATH，但卸载注册表/App Paths/开始菜单命中时显示已安装 |
+| 设置页底座状态 | Daidai 内置清单与偏好；Scoop/Chocolatey 状态；偏好自动             |
+| Daidai 直装    | 清单列表、逐项选择 Daidai、固定版本/机器级/安装器路径、安装确认    |
+| 安装位置       | 当前路径/来源、非法路径拦截、保存后重进保留（临时目录）            |
+| 多来源检测     | 卸载注册表/App Paths/开始菜单/Appx 命中时显示已安装与来源          |
+| 手动标记       | 标记为已安装、重载保留、取消标记；不伪造 provider                  |
 | 镜像源写入     | Node `.npmrc` 写入 npmmirror、读取当前值、恢复官方源（临时目录）   |
 | 环境变量与日志 | 新增/删除临时变量、PATH 区可见、运行记录出现对应条目               |
 | 配置方案       | 保存当前选择、应用方案、删除方案                                   |
 | 390 响应式     | 六个页面无横向滚动；393×420 矮视口弹窗可滚动                       |
 
-当前 E2E 不覆盖：真实安装、卸载、UAC、下载失败、哈希校验、部分失败回滚。这些需要在 VM 中补测。
+当前 E2E 不覆盖：真实安装、卸载、UAC、实际下载、哈希不匹配、部分失败回滚。这些需要在 VM 中补测；Daidai 清单哈希/下载/解压的纯逻辑由 Vitest 覆盖。
 
 ### 3.3 验收截图
 
@@ -125,7 +129,7 @@ Get-Content .\SHA256SUMS.txt
 ```
 
 5. 把 exe 复制到 VM 的 `C:\DaidaiTest\app`，直接运行，无需安装。
-6. 便携版仍按 Electron 默认使用 `%APPDATA%` 下的应用目录保存用户数据；VM 测试前建快照，测试后还原即可。
+6. 便携版优先把用户数据放在 exe 同级 `DaidaiData/`，不可写时回退 `%APPDATA%`；VM 测试前建快照，测试后还原即可。
 
 ### 4.3 查看结果
 
@@ -175,7 +179,7 @@ pnpm build:portable
 
 ## 7. 已知限制
 
-- Daidai 内置直装引擎（下载/哈希/解压/自定义目录）尚未实现；目录中不包含 Daidai 清单，偏好为 Daidai 时所有软件不可用，设置页会提示切换。
+- Daidai 首批只有 5 个固定版本清单；installer 安装的软件需在 Windows 应用列表卸载；portable 不自动写 PATH；真实安装/下载/UAC 仍需 VM 验收。
 - 外部包名是候选映射；安装前由主进程用 `scoop info` / `choco info` 校验，失败项会明确记录。
 - 真实安装/UAC/卸载/升级只通过 VM 手工验收；CI 不做。
 - Electron 窗口最小尺寸是 1080×720；390 布局通过 E2E 专用 `DAIDAI_ALLOW_NARROW_WINDOW=1` 验证。

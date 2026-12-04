@@ -136,3 +136,12 @@ src/renderer/src/
 - 真实安装/UAC/卸载/升级只在 VMware Windows 11 中验收；CI 与宿主机 E2E 不执行。镜像源/环境变量 E2E 只写临时目录/临时 JSON。
 - Daidai 直装引擎仍未实现：manifest、下载、哈希、解压、自定义目录与 `installed.json` 写入仍是后续目标。
 - 计划与验收：`docs/plans/2026-11-30-real-environment-features.md`、`docs/reports/2026-11-30-real-features.md`。
+
+## 2026-12-05 更新：直装引擎、安装位置与检测扩展
+
+- Daidai 直装引擎已实现：`resources/daidai-manifests/*.json` 清单加载/校验、官方 HTTPS 下载、大小与 SHA-256 校验（可选 Authenticode 发布者）、NSIS/MSI 静默安装与 UAC（3010 视为成功、1223 取消不写记录）、zip 条目安全校验与解压、`installed.json` 原子写与版本 history；portable 支持应用内卸载，installer 卸载交给 Windows。
+- 首批 5 个真实清单：7-Zip 26.06（NSIS/machine）、CMake 4.5.1（MSI/machine）、uv 0.13.13、Ninja 1.13.2、Node.js LTS 26.14.0（portable/user）。哈希已由官方文件复核；auto 仍永不选择 Daidai，只有手动偏好/单项覆盖使用。
+- 安装位置自定义：检测 Scoop 用户/全局根、`ChocolateyInstall`、Scoop/Chocolatey 缓存目录；根目录仅底座未安装时可改，已安装时只读；缓存可改（Scoop `SCOOP_CACHE`、Chocolatey `--cache-location`）；偏好存 `<userData>/storage-paths.json`，UAC 取消/失败不写偏好，已有软件不移动。
+- 已安装检测新增 `appx` 与 `manual` 来源；优先级 `package-manager > uninstall-registry > app-paths > executable > appx > start-menu > known-path > manual`。Appx 使用当前用户 `Get-AppxPackage -PackageTypeFilter Main`，不校验 WindowsApps 路径；手动标记持久化到 `manual-installed.json`，不伪造 provider。
+- 便携版启动时优先把 userData 放到 `PORTABLE_EXECUTABLE_DIR/DaidaiData`，不可写回退 Electron 默认目录。
+- 真实安装/UAC/下载仍只在 VMware Windows 11 验收；CI 与宿主机 E2E 不执行。计划/验收：`docs/plans/2026-12-05-p1-core-capabilities.md`、`docs/reports/2026-12-05-p1-core-capabilities.md`。

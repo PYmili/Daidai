@@ -2,7 +2,7 @@
 
 Windows 开发环境一键配置工具：图形化勾选软件、设置国内下载源、写入基础环境变量与配置文件，并通过配置方案在新机器上复现环境。
 
-> **当前状态（v0.1.0 开发中）**：真实软件目录（约 78 项）、真实扫描、Scoop/Chocolatey 底座一键安装与 UAC、安装/卸载/升级队列、逐项版本/范围设置、镜像源/用户环境变量/配置方案/运行记录、Electron E2E 与 Windows CI。Daidai 内置直装引擎仍未实现；真实安装/UAC 只在 VMware 中验收，CI 与宿主机 E2E 不执行。
+> **当前状态（v0.1.0 开发中）**：真实软件目录（约 78 项）、真实扫描、Scoop/Chocolatey 底座一键安装与 UAC、Daidai 内置直装引擎（首批 5 个真实清单）、安装/卸载/升级队列、逐项版本/范围设置、安装位置自定义、镜像源/用户环境变量/配置方案/运行记录、Appx/手动标记检测、便携版 `DaidaiData` 数据目录、Electron E2E 与 Windows CI。真实安装/UAC/下载只在 VM 中验收，CI 与宿主机 E2E 不执行。
 
 ![Daidai 环境配置界面](docs/reports/assets/2026-11-30-real-features/environment-1440.png)
 
@@ -11,7 +11,7 @@ Windows 开发环境一键配置工具：图形化勾选软件、设置国内下
 - Electron 44 + electron-vite 6 + Vite 8
 - Vue 3.5 + TypeScript 5.9 + Vue Router 5 + Pinia 4
 - Tailwind CSS v4 + shadcn-vue 风格组件（Reka UI）
-- 包管理底座：Scoop（用户级）+ Chocolatey（机器级/UAC）；Daidai 直装引擎未接入
+- 包管理底座：Scoop（用户级）+ Chocolatey（机器级/UAC）+ Daidai 内置直装（首批清单）
 - Vitest + Vue Test Utils + Playwright（Electron E2E）
 - electron-builder（Windows x64 / NSIS + portable）
 - 本地字体：Public Sans + JetBrains Mono（Fontsource，离线可用）
@@ -21,8 +21,9 @@ Windows 开发环境一键配置工具：图形化勾选软件、设置国内下
 ### 软件与环境
 
 - **真实目录**：约 78 个开发软件，按运行时、版本与包管理、编辑器与终端、容器与数据库、构建与命令行、桌面工具分类；Scoop/Chocolatey 包名是候选映射，安装前由主进程用 `scoop info` / `choco info` 校验。
-- **真实已安装状态（多来源）**：读取 `scoop export`、`choco list --local-only`、Daidai `installed.json`，并结合 Windows 卸载注册表、App Paths、开始菜单快捷方式、已知安装目录与 `where.exe` 探测；版本优先来自包管理器或卸载注册表，行内显示主来源，逐项设置可查看完整检测依据。
-- **逐项设置**：provider（自动/Scoop/Chocolatey）、版本锁定（Scoop `pkg@version` / Chocolatey `--version`）、Scoop 用户级/全局范围、解析后的安装路径与 UAC 提示。
+- **真实已安装状态（多来源）**：读取 `scoop export`、`choco list --local-only`、Daidai `installed.json`，并结合 Windows 卸载注册表、App Paths、开始菜单快捷方式、Appx/MSIX 包、已知安装目录与 `where.exe` 探测；版本优先来自包管理器或卸载注册表，行内显示主来源，逐项设置可查看完整检测依据。
+- **便携/绿色软件手动标记**：没有注册表/开始菜单/包管理器记录时，可在逐项设置中手动确认已安装；持久化到 `manual-installed.json`，不伪造包管理器归属。
+- **逐项设置**：provider（自动/Scoop/Chocolatey/Daidai）、版本锁定（Scoop `pkg@version` / Chocolatey `--version` / Daidai 清单固定版本）、Scoop 用户级/全局范围、Daidai 清单范围、解析后的安装路径与 UAC 提示。
 - **安装队列**：顺序执行、逐项校验、单项失败不影响后续、进度事件、可停止（当前项完成后生效）、运行记录可查；支持卸载与升级。
 - **底座一键安装**：Scoop 用户级官方脚本；Chocolatey 通过 UAC 执行官方 `install.ps1`；UAC 取消（1223）有明确错误且不写入。
 
@@ -43,9 +44,18 @@ Windows 开发环境一键配置工具：图形化勾选软件、设置国内下
 
 ### Daidai 直装
 
-- 当前只保留只读内置状态与 `installed.json` 解析。
-- 目录不包含 Daidai 清单；全局偏好为 Daidai 时软件不可用，设置页会提示切换。
-- 下载、哈希、解压、自定义安装目录是后续目标。
+- 首批 5 个真实清单：7-Zip 26.06（NSIS，机器级）、CMake 4.5.1（MSI，机器级）、uv 0.13.13、Ninja 1.13.2、Node.js LTS 26.14.0（便携 zip，用户级）；清单在 `resources/daidai-manifests/`。
+- 官方 HTTPS 下载、大小与 SHA-256 校验、NSIS/MSI 静默安装（machine 走 UAC）、zip 安全解压、`installed.json` 版本记录/升级 history。
+- portable 安装可在应用内卸载；Windows 安装器安装的软件请在 Windows 应用列表卸载。
+- Daidai 只手动选择，auto 永不选择；没有清单的软件在 Daidai 偏好下明确显示不可用。
+- 真实安装/UAC 只在 VM 验收；自动化测试只覆盖清单校验、哈希/下载 fake、脚本构造、解压路径校验与安装记录。
+
+### 安装位置
+
+- 设置页检测并展示 Scoop 用户/全局根目录、`ChocolateyInstall`、Scoop/Chocolatey 缓存目录及其来源（环境变量/配置文件/默认/自定义）。
+- 底座未安装时可自定义根目录，安装时应用到 bootstrap 与安装命令；已安装时根目录只读，避免已有软件失效。
+- 缓存目录可改：Scoop 通过 `SCOOP_CACHE` 注入，Chocolatey 安装/升级通过 `--cache-location`；不写全局 Chocolatey 配置。
+- 偏好存 `<userData>/storage-paths.json`；UAC 取消/失败不写偏好，已有软件不移动。
 
 ## 快速开始
 
@@ -81,7 +91,7 @@ pnpm dev
 pnpm build:portable
 ```
 
-输出 `dist/Daidai-<version>-portable.exe`，单文件、免安装，适合复制到 Windows 11 虚拟机直接运行。便携版仍按 Electron 默认把用户数据放在 `%APPDATA%` 下的应用目录；如需完全自包含，需要后续接入 `PORTABLE_EXECUTABLE_DIR` 数据目录策略。
+输出 `dist/Daidai-<version>-portable.exe`，单文件、免安装，适合复制到 Windows 11 虚拟机直接运行。便携版启动时识别 `PORTABLE_EXECUTABLE_DIR`，优先把用户数据放在 exe 同级 `DaidaiData/`；目录不可写（例如 Program Files、只读介质）时回退 Electron 默认 `%APPDATA%`，不阻断启动。`DAIDAI_USER_DATA_DIR` 仍可显式覆盖。
 
 GitHub Actions 在 CI 成功后自动构建并上传 `Daidai-Windows-portable` 工件，包含便携版 exe 和 `SHA256SUMS.txt`。
 
@@ -129,9 +139,9 @@ docs/testing/              VMware Windows 11 手动验收手册
 
 ## 测试与 CI
 
-- Vitest 覆盖目录完整性/包引用安全、provider 解析、安装计划、命令构造（版本/全局/提权）、镜像内容生成与冲突、环境变量校验、配置方案 schema、日志筛选/轮转，以及渲染器 store/组件。
-- Playwright Electron E2E 覆盖真实扫描、选择与安装确认、逐项设置校验、设置页底座状态、镜像源临时写入/恢复、环境变量新增/删除与运行记录、配置方案保存/应用/删除、390 宽度无横向滚动与矮视口弹窗滚动。
-- E2E 使用临时 `APPDATA`/`LOCALAPPDATA`/`USERPROFILE`/`HOME`、`DAIDAI_USER_DATA_DIR`、`DAIDAI_E2E_ENV_FILE` 与 `DAIDAI_E2E_DETECTION_FILE`（默认空检测清单，夹具路径以 `__E2E_ROOT__` 开头）隔离用户配置与注册表/开始菜单夹具，并通过 `DAIDAI_E2E_SKIP_EXECUTABLE_PROBE=1`、`DAIDAI_E2E_SKIP_PACKAGE_MANAGER_LISTS=1` 与 `DAIDAI_E2E_SKIP_KNOWN_PATHS=1` 让结果确定；不写真实用户配置，不读取真实注册表/开始菜单/安装目录，不执行真实安装/UAC。
+- Vitest 覆盖目录完整性/包引用安全、provider 解析、安装计划、Daidai 清单/哈希/下载 fake/安装器脚本/zip 校验/installed.json、路径检测与校验、手动标记、Appx 解析、命令构造（版本/全局/提权/缓存）、镜像内容生成与冲突、环境变量校验、配置方案 schema、日志筛选/轮转，以及渲染器 store/组件。
+- Playwright Electron E2E 覆盖真实扫描、选择与安装确认、逐项设置校验、设置页底座状态与 Daidai 清单、Daidai 偏好/不可用态、安装位置保存/校验、镜像源临时写入/恢复、环境变量新增/删除与运行记录、配置方案保存/应用/删除、多来源/Appx 检测、手动标记、390 宽度无横向滚动与矮视口弹窗滚动。
+- E2E 使用临时 `APPDATA`/`LOCALAPPDATA`/`USERPROFILE`/`HOME`、`DAIDAI_USER_DATA_DIR`、`DAIDAI_E2E_ENV_FILE`、`DAIDAI_E2E_DETECTION_FILE`、`DAIDAI_E2E_MANUAL_INSTALLED_FILE` 与 `DAIDAI_E2E_STORAGE_PATHS_FILE`（默认空检测清单，夹具路径以 `__E2E_ROOT__` 开头）隔离用户配置与注册表/开始菜单/Appx 夹具，并通过 `DAIDAI_E2E_SKIP_EXECUTABLE_PROBE=1`、`DAIDAI_E2E_SKIP_PACKAGE_MANAGER_LISTS=1`、`DAIDAI_E2E_SKIP_KNOWN_PATHS=1`、`DAIDAI_E2E_SKIP_STORAGE_PATH_APPLY=1` 与临时 `SCOOP`/`SCOOP_GLOBAL`/`ChocolateyInstall` 让结果确定；不写真实用户配置，不读取真实注册表/开始菜单/Appx/安装目录，不执行真实安装/UAC/下载。
 - GitHub Actions 在 Windows Server runner 上执行 `check`（typecheck / lint / test / build）和 `e2e` 两个 job；E2E 通过后构建 Windows x64 便携版，上传 `Daidai-Windows-portable`（exe + `SHA256SUMS.txt`）；E2E 失败时上传 `playwright-artifacts`。
 - 真实安装/UAC/卸载/升级/网络失败/部分失败在 VMware Windows 11 隔离环境按 `docs/testing/vmware-windows11.md` 验收。
 - 完整测试说明：`docs/TESTING.md`；VM 手册：`docs/testing/vmware-windows11.md`。
@@ -140,15 +150,16 @@ docs/testing/              VMware Windows 11 手动验收手册
 
 项目级待办、优先级与验收索引见 [TODO.md](TODO.md)。
 
-- 实现 Daidai 内置清单、官方下载、哈希/签名校验、静默安装/解压与版本记录；当前目录不含 Daidai 清单。
+- Daidai 首批只有 5 个固定版本清单；清单版本固定，升级需要发布新清单，未提供版本的软件在 Daidai 偏好下不可用。
+- Daidai installer 安装的软件不在应用内卸载，需在 Windows 应用列表操作；portable 支持应用内卸载。
+- Daidai portable 不会自动写入 PATH；需要时在环境变量页手动添加安装目录。
+- 真实安装/UAC/下载/卸载/升级只在 VM 验收；CI 与宿主机 E2E 不执行真实系统写入。
 - 持续用 `scoop info` / `choco info` 校验候选包名；安装前已做运行时校验，但目录仍可能随上游仓库变化。
-- 真实安装/UAC/卸载/升级只在 VM 验收；CI 不执行真实系统写入。
 - 增加安装失败后的回滚/重试策略；当前单项失败会继续后续项，已完成项保留。
 - 完善 Windows 代码签名与自动更新。
-- 便携版数据仍使用 Electron 默认 `%APPDATA%`，不是完全数据便携。
-- 已安装检测不接入 Windows Store/Appx；Store 应用只能通过 App Paths、开始菜单或已知路径间接识别。
-- 便携版/绿色版如果既没有注册表项、也没有开始菜单或已知目录，仍可能显示未安装。
-- Node LTS 与 Current 共用 `node.exe`；仅 PATH 探测时保留目录顺序第一项（LTS），如需区分 Current 请通过 Scoop/Chocolatey 包列表或单项设置。
+- 安装位置：Scoop 根/全局根、`ChocolateyInstall` 已安装后只读；Scoop 缓存通过 `SCOOP_CACHE` 注入（实验性），Chocolatey 缓存只对 Daidai 安装/升级命令生效，不写全局 `chocolatey.config`。
+- Appx 检测只覆盖当前用户且仅映射 4 个目录项；VS Code 的 appx 只能证明存在，不证明 Store 渠道；Store Python 包名含版本前缀。
+- Node LTS 与 Current 共用 `node.exe`；仅 PATH 探测时保留目录顺序第一项（LTS），如需区分 Current 请通过 Scoop/Chocolatey/Daidai 包列表或单项设置。
 
 ## 开源协议
 
@@ -161,6 +172,7 @@ This program is free software: you can redistribute it and/or modify it under th
 ## 文档
 
 - 项目 TODO：[TODO.md](TODO.md)
+- P1 核心能力计划/验收：`docs/plans/2026-12-05-p1-core-capabilities.md`、`docs/reports/2026-12-05-p1-core-capabilities.md`
 - 包管理底座决策：`docs/decisions/0001-package-managers.md`
 - 已安装检测决策：`docs/decisions/0002-installed-software-detection.md`
 - 已安装检测计划/验收：`docs/plans/2026-11-30-installed-software-detection.md`、`docs/reports/2026-11-30-installed-software-detection.md`

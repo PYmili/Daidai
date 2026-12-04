@@ -2,8 +2,8 @@
 
 > 分支：`feature/p1-core-capabilities`
 > 基线：`main @ 40737cc`（工作区干净，远程同步）
-> 状态：开发中
-> 结果：待测试/验收后补链接
+> 状态：验收通过 / 待合并
+> 结果：`docs/reports/2026-12-05-p1-core-capabilities.md` · UI 截图 `docs/reports/assets/p1-*.png`
 
 ## 1. 目标
 
@@ -33,7 +33,7 @@
 
 - `InstalledSource` 新增 `appx`、`manual`；优先级：`package-manager > uninstall-registry > app-paths > executable > appx > start-menu > known-path > manual`。手动标记作为兜底来源，不覆盖客观证据。
 - `EnvironmentScan` 新增 `manualItemIds: readonly string[]`，用于 UI 展示/取消手动标记；手动证据只在没有其他证据时合并为已安装条目。
-- 新增 `manual-installed.json`：`{ version: 1, items: [{ itemId, markedAt }] }`，原子写入，只接受目录白名单 itemId。
+- 新增 `manual-installed.json`：`{ version: 1, itemIds: string[] }`，原子写入，只接受目录白名单 itemId。
 - 新增 `storage-paths.json`：`{ version: 1, scoopRoot, scoopGlobalRoot, chocolateyRoot, scoopCachePath, chocolateyCachePath }`；null 表示跟随默认值。路径检测顺序：env > 配置文件（Scoop `%USERPROFILE%\.config\scoop\config.json`、Chocolatey `%ChocolateyInstall%\config\chocolatey.config`）> 默认值。
 - 路径应用矩阵（官方语义）：Scoop 根/全局根、`ChocolateyInstall` 只在底座未安装时允许编辑；已安装时只读展示，避免已有 apps 失效。Scoop `cache_path` 已安装后可改（用户级）；Chocolatey `cacheLocation` 已安装后可改但需 UAC；不存在通用 `downloadLocation`，不暴露。
 - Appx 映射：`windows-terminal → Microsoft.WindowsTerminal`、`powershell → Microsoft.PowerShell`、`python → PythonSoftwareFoundation.Python.*`、`vscode → Microsoft.VisualStudioCode`（仅证明存在，不证明 Store 渠道）；不按 `InstallLocation` 做文件存在性校验。
@@ -61,16 +61,28 @@ interface DaidaiManifest {
 }
 ```
 
+### 3.2.1 首批真实清单（SHA-256 已由主代理下载官方文件复核）
+
+| item id    | 软件/版本       | 方式/范围                | 官方来源                                                                                | SHA-256          |
+| ---------- | --------------- | ------------------------ | --------------------------------------------------------------------------------------- | ---------------- |
+| `7zip`     | 7-Zip 26.06     | installer NSIS / machine | https://www.7-zip.org/a/7z2606-x64.exe                                                  | `9b697f65…f42ec` |
+| `cmake`    | CMake 4.5.1     | installer MSI / machine  | https://cmake.org/files/v4.5/cmake-4.5.1-windows-x86_64.msi                             | `0041a258…2356`  |
+| `uv`       | uv 0.13.13      | portable / user          | https://github.com/astral-sh/uv/releases/download/0.13.13/uv-x86_64-pc-windows-msvc.zip | `b656d0fe…576a`  |
+| `ninja`    | Ninja 1.13.2    | portable / user          | https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-win.zip            | `07fc8261…dc65`  |
+| `node-lts` | Node.js 26.14.0 | portable / user          | https://nodejs.org/dist/v26.14.0/node-v26.14.0-win-x64.zip                              | `3a86e25c…920c`  |
+
+完整哈希见 `resources/daidai-manifests/*.json`。7-Zip 官方安装器实测无 Authenticode 签名，因此签名只作可选辅助，SHA-256 是主信任根。
+
 ### 3.3 API / 事件
 
-| 通道 | 方向 | 说明 |
-| --- | --- | --- |
-| `manual:list` | invoke | 读取手动标记与目录交集 |
-| `manual:set` | invoke | `{ itemId, installed }`，运行时校验 |
-| `package-paths:get` | invoke | 当前检测路径 + 偏好 + 可应用性 |
-| `package-paths:set` | invoke | 校验并原子写入偏好，应用到进程环境 |
-| `package-paths:reset` | invoke | 清空偏好 |
-| `packages:install` | invoke | 支持 provider `daidai`，按清单执行 |
+| 通道                             | 方向   | 说明                                   |
+| -------------------------------- | ------ | -------------------------------------- |
+| `manual:list`                    | invoke | 读取手动标记与目录交集                 |
+| `manual:set`                     | invoke | `{ itemId, installed }`，运行时校验    |
+| `package-paths:get`              | invoke | 当前检测路径 + 偏好 + 可应用性         |
+| `package-paths:set`              | invoke | 校验并原子写入偏好，应用到进程环境     |
+| `package-paths:reset`            | invoke | 清空偏好                               |
+| `packages:install`               | invoke | 支持 provider `daidai`，按清单执行     |
 | `packages:uninstall` / `upgrade` | invoke | 扩展 `provider` 为 `PackageProviderId` |
 
 ### 3.4 安全与权限
@@ -84,16 +96,16 @@ interface DaidaiManifest {
 
 ## 4. 任务拆分
 
-| 编号 | 任务 | 负责人 | 交付物 |
-| --- | --- | --- | --- |
-| M0 | 计划、分支、基线 | 主代理 | 本文件、基线测试结果 |
-| M1 | 便携数据目录 | 子代理 A | `user-data` 解析、单测、E2E |
-| M2 | Appx 检测 | 子代理 B | 只读枚举、映射、夹具、测试 |
-| M3 | 手动标记 | 子代理 C | 存储、IPC、store、弹窗 UI、E2E |
-| M4 | 安装位置自定义 | 子代理 D | 路径服务、bootstrap/命令应用、设置页、测试 |
-| M5 | Daidai 直装引擎 | 子代理 E + 主代理 | 清单、引擎、installed.json、安装计划、UI、测试 |
-| M6 | UI 设计检查 | 子代理 F（ui-ux-pro-max + design-taste-frontend） | 设计方向、组件审查、截图 |
-| M7 | 独立审查与验收 | 2 个未参与实现子代理 | 审查发现、修复、验收报告 |
+| 编号 | 任务             | 负责人                                            | 交付物                                         |
+| ---- | ---------------- | ------------------------------------------------- | ---------------------------------------------- |
+| M0   | 计划、分支、基线 | 主代理                                            | 本文件、基线测试结果                           |
+| M1   | 便携数据目录     | 子代理 A                                          | `user-data` 解析、单测、E2E                    |
+| M2   | Appx 检测        | 子代理 B                                          | 只读枚举、映射、夹具、测试                     |
+| M3   | 手动标记         | 子代理 C                                          | 存储、IPC、store、弹窗 UI、E2E                 |
+| M4   | 安装位置自定义   | 子代理 D                                          | 路径服务、bootstrap/命令应用、设置页、测试     |
+| M5   | Daidai 直装引擎  | 子代理 E + 主代理                                 | 清单、引擎、installed.json、安装计划、UI、测试 |
+| M6   | UI 设计检查      | 子代理 F（ui-ux-pro-max + design-taste-frontend） | 设计方向、组件审查、截图                       |
+| M7   | 独立审查与验收   | 2 个未参与实现子代理                              | 审查发现、修复、验收报告                       |
 
 ## 5. 测试 / 压测 / 验收
 
@@ -120,24 +132,24 @@ interface DaidaiManifest {
 
 ## 6. 验收标准
 
-- [ ] 5 项 P1 均有真实实现与测试，不引入示例数据/编造哈希。
-- [ ] `pnpm typecheck && pnpm lint && pnpm test && pnpm build` 通过。
-- [ ] `pnpm test:e2e` 通过，E2E 不执行真实安装/UAC/包管理器命令。
-- [ ] chrome-devtools UI 调试完成，1440/1024/768/390/393×420 无横向滚动。
-- [ ] 3~5 个真实清单的 URL/SHA-256 有官方来源，清单校验测试覆盖。
-- [ ] 文档：TODO 勾选、CLAUDE.md/README 同步、验收报告。
-- [ ] 审查 blocker/major 清零或登记明确不阻塞。
+- [x] 5 项 P1 均有真实实现与测试，不引入示例数据/编造哈希。
+- [x] `pnpm typecheck && pnpm lint && pnpm test && pnpm build` 通过。
+- [x] `pnpm test:e2e` 通过，E2E 不执行真实安装/UAC/包管理器命令。
+- [x] chrome-devtools UI 调试完成，1440/1024/768/390/393×420 无横向滚动。
+- [x] 3~5 个真实清单的 URL/SHA-256 有官方来源，清单校验测试覆盖。
+- [x] 文档：TODO 勾选、CLAUDE.md/README 同步、验收报告。
+- [x] 审查 blocker/major 清零或登记明确不阻塞。
 
 ## 7. 风险与已发现问题
 
-| 风险 | 处理 |
-| --- | --- |
-| 真实安装器行为只能 VM 验收 | 引擎单测 + 清单哈希校验 + VM 手册；报告中明确未执行项 |
-| Chocolatey 安装后修改 `ChocolateyInstall` 不受官方支持 | 已安装时只读展示；仅首次 bootstrap 应用 |
-| Scoop 根目录变更可能使已有 apps 失效 | 已安装时只读展示；仅未安装或与当前根一致时应用 |
-| Appx 包名随版本变化 | 使用前缀/精确匹配 + 目录白名单；不确定项不接入 |
-| 下载大文件耗时/网络失败 | 临时文件 + 超时 + 失败清理；不在 E2E 触发 |
-| 便携 exe 目录不可写 | 写探针失败回退默认 userData，并记录警告 |
+| 风险                                                   | 处理                                                  |
+| ------------------------------------------------------ | ----------------------------------------------------- |
+| 真实安装器行为只能 VM 验收                             | 引擎单测 + 清单哈希校验 + VM 手册；报告中明确未执行项 |
+| Chocolatey 安装后修改 `ChocolateyInstall` 不受官方支持 | 已安装时只读展示；仅首次 bootstrap 应用               |
+| Scoop 根目录变更可能使已有 apps 失效                   | 已安装时只读展示；仅未安装或与当前根一致时应用        |
+| Appx 包名随版本变化                                    | 使用前缀/精确匹配 + 目录白名单；不确定项不接入        |
+| 下载大文件耗时/网络失败                                | 临时文件 + 超时 + 失败清理；不在 E2E 触发             |
+| 便携 exe 目录不可写                                    | 写探针失败回退默认 userData，并记录警告               |
 
 ## 8. 跟踪链接
 
