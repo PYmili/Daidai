@@ -31,6 +31,12 @@ async function navigateHash(page: Page, hash: string): Promise<void> {
   }, hash)
 }
 
+async function enableDaidaiPreference(window: Page): Promise<void> {
+  await navigate(window, '设置')
+  await window.getByTestId('preference-daidai').click()
+  await expect(window.getByTestId('preference-daidai')).toHaveAttribute('aria-pressed', 'true')
+}
+
 async function settle(window: Page): Promise<void> {
   await window.evaluate(
     () =>
@@ -102,20 +108,78 @@ test.describe('Daidai 真实环境功能', () => {
     await expect(dialog).toBeHidden()
   })
 
-  test('设置页显示真实底座状态并保持 Daidai 只读', async ({ window }) => {
+  test('设置页显示真实底座状态与 Daidai 内置清单', async ({ window }) => {
     await waitForScan(window)
     await navigate(window, '设置')
 
     await expect(window.getByRole('heading', { name: '设置' })).toBeVisible()
     await expect(window.getByRole('heading', { name: '包管理底座' })).toBeVisible()
-    await expect(window.getByTestId('provider-daidai-status')).toContainText('内置')
+    await expect(window.getByTestId('provider-daidai-status')).toContainText('内置 · 5 个清单')
     await expect(window.getByTestId('provider-scoop-status')).toContainText(
       /已安装|未安装|检测异常|尚未检测/
     )
     await expect(window.getByTestId('provider-chocolatey-status')).toContainText(
       /已安装|未安装|检测异常|尚未检测/
     )
+
+    const manifests = window.getByTestId('daidai-manifests')
+    await expect(manifests).toContainText('7-Zip')
+    await expect(manifests).toContainText('26.06')
+    await expect(manifests).toContainText('CMake')
+    await expect(manifests).toContainText('uv')
+    await expect(manifests).toContainText('Ninja')
+    await expect(manifests).toContainText('Node.js')
+    await expect(manifests.locator('li')).toHaveCount(5)
+
     await expect(window.getByTestId('preference-auto')).toHaveAttribute('aria-pressed', 'true')
+    await expect(window.getByTestId('preference-daidai')).toBeEnabled()
+    await window.getByTestId('preference-daidai').click()
+    await expect(window.getByTestId('preference-daidai')).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  test('Daidai 偏好下逐项选择内置清单并显示安装确认', async ({ window }) => {
+    await waitForScan(window)
+    await enableDaidaiPreference(window)
+    await navigate(window, '环境配置')
+    await expect(window.getByText(/当前偏好为 Daidai/)).toBeVisible()
+
+    await searchSoftware(window, '7-Zip')
+    const row = window.getByTestId('software-7zip')
+    await expect(row).toContainText('Daidai')
+    await expect(row).toContainText('机器级')
+
+    await window.getByRole('button', { name: '设置 7-Zip' }).click()
+    const dialog = window.getByRole('dialog')
+    await dialog.getByLabel('安装底座').selectOption('daidai')
+    await expect(dialog.getByText('26.06').first()).toBeVisible()
+    await expect(dialog.getByText('机器级').first()).toBeVisible()
+    await expect(dialog.getByText(/由 Daidai 安装器决定/)).toBeVisible()
+    await expect(dialog.getByLabel('版本')).toBeDisabled()
+    await dialog.getByRole('button', { name: '保存', exact: true }).click()
+    await expect(dialog).toBeHidden()
+
+    const checkbox = row.getByRole('checkbox')
+    await expect(checkbox).toBeEnabled()
+    await checkbox.click()
+    await window.getByRole('button', { name: '开始安装（1）' }).click()
+
+    const confirm = window.getByRole('dialog')
+    await expect(confirm.getByRole('heading', { name: '确认安装' })).toBeVisible()
+    await expect(confirm).toContainText('Daidai')
+    await expect(confirm).toContainText('26.06')
+    await expect(confirm).toContainText('机器级')
+    await confirm.getByRole('button', { name: '取消', exact: true }).click()
+    await expect(confirm).toBeHidden()
+  })
+
+  test('Daidai 偏好下没有内置清单的软件显示不可用', async ({ window }) => {
+    await waitForScan(window)
+    await enableDaidaiPreference(window)
+    await navigate(window, '环境配置')
+    await searchSoftware(window, 'Zig')
+
+    const row = window.getByTestId('software-zig')
+    await expect(row).toContainText('不可用')
   })
 
   test('设置页读取并保存安装位置，非法路径不写入', async ({ app, window }) => {

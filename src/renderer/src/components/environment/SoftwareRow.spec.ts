@@ -3,7 +3,7 @@ import { mount } from '@vue/test-utils'
 import SoftwareRow from './SoftwareRow.vue'
 import { SOFTWARE_CATALOG, type SoftwareItem } from '@shared/catalog'
 import type { InstalledSoftware } from '@shared/environment-scan'
-import type { PackageResolution } from '@shared/package-managers'
+import type { DaidaiPackageRef, PackageResolution } from '@shared/package-managers'
 import { DEFAULT_SOFTWARE_SETTINGS } from '@shared/software-settings'
 
 const RESOLUTION: PackageResolution = {
@@ -15,10 +15,10 @@ const RESOLUTION: PackageResolution = {
   reason: 'auto'
 }
 
-function findItem(): SoftwareItem {
-  const item = SOFTWARE_CATALOG.find((candidate) => candidate.id === 'vlc')
+function findItem(id = 'vlc'): SoftwareItem {
+  const item = SOFTWARE_CATALOG.find((candidate) => candidate.id === id)
   if (item === undefined) {
-    throw new Error('VLC is missing from the software catalog fixture')
+    throw new Error(`${id} is missing from the software catalog fixture`)
   }
   return item
 }
@@ -65,6 +65,33 @@ describe('SoftwareRow', () => {
     expect(wrapper.find('[title*="VLC media player"]').exists()).toBe(true)
     expect(isCheckboxDisabled(wrapper.get('[role="checkbox"]').attributes())).toBe(true)
     expect(wrapper.get('[role="checkbox"]').attributes('title')).toContain('无法在应用内升级或卸载')
+  })
+
+  it('shows the Daidai manifest scope from the package reference', () => {
+    const daidaiRef: DaidaiPackageRef = { id: '7zip', strategy: 'installer', scope: 'machine' }
+    const resolution: PackageResolution = {
+      ok: true,
+      provider: 'daidai',
+      packageRef: daidaiRef,
+      requiresElevation: true,
+      fallbackUsed: false,
+      reason: 'override'
+    }
+
+    const wrapper = mount(SoftwareRow, {
+      props: {
+        item: findItem('7zip'),
+        selected: false,
+        installed: [],
+        resolution,
+        settings: DEFAULT_SOFTWARE_SETTINGS,
+        scanPending: false,
+        scanUnavailable: false
+      }
+    })
+
+    expect(wrapper.text()).toContain('Daidai')
+    expect(wrapper.text()).toContain('机器级')
   })
 
   it('shows the missing state with the configured version and allows selection', () => {

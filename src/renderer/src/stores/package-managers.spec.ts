@@ -84,6 +84,67 @@ describe('usePackageManagersStore', () => {
     expect(store.loading).toBe(false)
   })
 
+  it('clears Daidai manifests in browser preview', async () => {
+    const store = usePackageManagersStore()
+
+    await store.refreshDaidaiManifests()
+
+    expect(store.manifests).toEqual([])
+    expect(store.manifestWarnings).toEqual([])
+    expect(store.manifestsLoading).toBe(false)
+  })
+
+  it('loads Daidai manifest summaries and warnings', async () => {
+    const listMock = vi.fn().mockResolvedValue({
+      ok: true,
+      data: {
+        manifests: [
+          {
+            id: '7zip',
+            name: '7-Zip',
+            version: '26.06',
+            strategy: 'installer',
+            scope: 'machine',
+            sizeBytes: 1659704
+          }
+        ],
+        warnings: ['broken.json：不是合法 JSON，已跳过。']
+      }
+    })
+
+    Object.defineProperty(window, 'api', {
+      value: { daidai: { listManifests: listMock } },
+      configurable: true
+    })
+
+    const store = usePackageManagersStore()
+    await store.refreshDaidaiManifests()
+
+    expect(listMock).toHaveBeenCalledOnce()
+    expect(store.manifests).toHaveLength(1)
+    expect(store.manifestsById['7zip']?.version).toBe('26.06')
+    expect(store.manifestWarnings).toEqual(['broken.json：不是合法 JSON，已跳过。'])
+    expect(store.manifestsLoading).toBe(false)
+  })
+
+  it('surfaces Daidai manifest IPC errors as warnings', async () => {
+    const listMock = vi.fn().mockResolvedValue({
+      ok: false,
+      error: { code: 'DAIDAI_MANIFESTS_FAILED', message: '清单目录不可读' }
+    })
+
+    Object.defineProperty(window, 'api', {
+      value: { daidai: { listManifests: listMock } },
+      configurable: true
+    })
+
+    const store = usePackageManagersStore()
+    await store.refreshDaidaiManifests()
+
+    expect(store.manifests).toEqual([])
+    expect(store.manifestWarnings).toEqual(['清单目录不可读'])
+  })
+
   it('stores a real environment scan and indexes installed software', async () => {
     const scanMock = vi.fn().mockResolvedValue({
       ok: true,

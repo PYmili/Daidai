@@ -5,6 +5,7 @@ export const IPC_CHANNELS = {
   manualSet: 'manual:set',
   packageManagersDetect: 'package-managers:detect',
   packageManagersListInstalled: 'package-managers:list-installed',
+  daidaiListManifests: 'daidai:list-manifests',
   packagesBootstrap: 'packages:bootstrap',
   packagesInstall: 'packages:install',
   packagesUninstall: 'packages:uninstall',

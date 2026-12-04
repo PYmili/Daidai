@@ -36,7 +36,7 @@ const PROVIDERS: readonly {
   {
     id: 'daidai',
     label: 'Daidai',
-    description: '内置直装基座；本轮只保留只读状态，直装引擎尚未接入。'
+    description: '内置直装；首批 5 个清单。'
   },
   {
     id: 'scoop',
@@ -51,12 +51,13 @@ const PROVIDERS: readonly {
 ]
 
 const PREFERENCE_OPTIONS: readonly {
-  value: AutoProviderId | 'auto'
+  value: PackageManagerPreference
   label: string
 }[] = [
   { value: 'auto', label: '自动' },
   { value: 'scoop', label: 'Scoop' },
-  { value: 'chocolatey', label: 'Chocolatey' }
+  { value: 'chocolatey', label: 'Chocolatey' },
+  { value: 'daidai', label: 'Daidai' }
 ]
 
 const PREFERENCE_LABELS: Record<PackageManagerPreference, string> = {
@@ -123,7 +124,7 @@ function statusText(provider: PackageProviderId): string {
   }
 
   if (status.mode === 'builtin') {
-    return '内置（只读）'
+    return store.manifests.length > 0 ? `内置 · ${store.manifests.length} 个清单` : '内置'
   }
 
   return status.installed ? '已安装' : '未安装'
@@ -159,7 +160,7 @@ function openBootstrap(provider: AutoProviderId): void {
   bootstrapOpen.value = true
 }
 
-function setPreference(value: AutoProviderId | 'auto'): void {
+function setPreference(value: PackageManagerPreference): void {
   store.setPreference(value)
 }
 
@@ -268,6 +269,7 @@ async function resetStoragePaths(): Promise<void> {
 
 onMounted(() => {
   void store.refresh()
+  void store.refreshDaidaiManifests()
   void store.refreshStoragePaths()
 })
 </script>
@@ -352,95 +354,131 @@ onMounted(() => {
             >
               {{ option.label }}
             </button>
-            <button
-              type="button"
-              class="h-9 cursor-not-allowed rounded-[4px] border border-dashed border-control px-3 text-[13px] text-muted/60"
-              disabled
-              title="Daidai 直装引擎尚未接入"
-            >
-              Daidai（未接入）
-            </button>
           </div>
 
-          <p
-            v-if="store.preference === 'daidai'"
-            class="mt-2 text-[12px] leading-relaxed text-warning"
-          >
-            当前偏好仍是 Daidai（历史设置）。请切换到自动或 Scoop/Chocolatey；Daidai
-            目录中没有可安装项。
-          </p>
-
           <div class="mt-3 border-y border-rule" aria-live="polite">
-            <div
-              v-for="provider in PROVIDERS"
-              :key="provider.id"
-              :data-testid="`provider-${provider.id}`"
-              class="flex flex-col gap-2 border-b border-rule py-3 last:border-b-0 sm:flex-row sm:items-start sm:justify-between"
-            >
-              <div class="min-w-0">
-                <p class="text-[13px] font-medium text-ink">{{ provider.label }}</p>
-                <p class="mt-0.5 text-[12px] leading-relaxed text-muted">
-                  {{ provider.description }}
-                </p>
-              </div>
-              <div class="min-w-0 text-left sm:text-right">
-                <StatusMark
-                  :label="statusText(provider.id)"
-                  :tone="statusTone(provider.id)"
-                  :data-testid="`provider-${provider.id}-status`"
-                />
-                <p
-                  v-if="statusFor(provider.id)?.version"
-                  class="mt-0.5 font-mono text-[12px] text-muted"
-                >
-                  {{ statusFor(provider.id)?.version }}
-                </p>
-                <p
-                  v-if="statusFor(provider.id)?.executablePath"
-                  class="mt-0.5 max-w-full truncate font-mono text-[12px] text-muted sm:max-w-[320px]"
-                  :title="statusFor(provider.id)?.executablePath ?? undefined"
-                >
-                  {{ statusFor(provider.id)?.executablePath }}
-                </p>
-                <p
-                  v-if="statusFor(provider.id)?.error"
-                  class="mt-0.5 max-w-full truncate text-[12px] text-warning sm:max-w-[320px]"
-                  :title="statusFor(provider.id)?.error ?? undefined"
-                >
-                  {{ statusFor(provider.id)?.error }}
-                </p>
-                <div
-                  v-if="provider.id !== 'daidai' && store.detectionAvailable"
-                  class="mt-2 flex justify-start sm:justify-end"
-                >
-                  <Button
-                    v-if="canInstallBase(provider.id)"
-                    variant="outline"
-                    size="sm"
-                    :disabled="jobsStore.running"
-                    @click="openBootstrap(provider.id)"
+            <template v-for="provider in PROVIDERS" :key="provider.id">
+              <div
+                :data-testid="`provider-${provider.id}`"
+                class="flex flex-col gap-2 border-b border-rule py-3 last:border-b-0 sm:flex-row sm:items-start sm:justify-between"
+              >
+                <div class="min-w-0">
+                  <p class="text-[13px] font-medium text-ink">{{ provider.label }}</p>
+                  <p class="mt-0.5 text-[12px] leading-relaxed text-muted">
+                    {{ provider.description }}
+                  </p>
+                </div>
+                <div class="min-w-0 text-left sm:text-right">
+                  <StatusMark
+                    :label="statusText(provider.id)"
+                    :tone="statusTone(provider.id)"
+                    :data-testid="`provider-${provider.id}-status`"
+                  />
+                  <p
+                    v-if="statusFor(provider.id)?.version"
+                    class="mt-0.5 font-mono text-[12px] text-muted"
                   >
-                    {{ provider.id === 'chocolatey' ? '安装 Chocolatey（UAC）' : '安装 Scoop' }}
-                  </Button>
-                  <span
-                    v-else-if="statusFor(provider.id)?.installed"
-                    class="text-[12px] text-muted"
+                    {{ statusFor(provider.id)?.version }}
+                  </p>
+                  <p
+                    v-if="statusFor(provider.id)?.executablePath"
+                    class="mt-0.5 max-w-full truncate font-mono text-[12px] text-muted sm:max-w-[320px]"
+                    :title="statusFor(provider.id)?.executablePath ?? undefined"
                   >
-                    已就绪
-                  </span>
-                  <span
-                    v-else-if="store.loading && statusFor(provider.id) === undefined"
-                    class="text-[12px] text-muted"
+                    {{ statusFor(provider.id)?.executablePath }}
+                  </p>
+                  <p
+                    v-if="statusFor(provider.id)?.error"
+                    class="mt-0.5 max-w-full truncate text-[12px] text-warning sm:max-w-[320px]"
+                    :title="statusFor(provider.id)?.error ?? undefined"
                   >
-                    检测中…
-                  </span>
-                  <span v-else-if="!store.detectionAvailable" class="text-[12px] text-muted">
-                    浏览器预览
-                  </span>
-                  <span v-else class="text-[12px] text-muted">完成检测后可安装</span>
+                    {{ statusFor(provider.id)?.error }}
+                  </p>
+                  <div
+                    v-if="provider.id !== 'daidai' && store.detectionAvailable"
+                    class="mt-2 flex justify-start sm:justify-end"
+                  >
+                    <Button
+                      v-if="canInstallBase(provider.id)"
+                      variant="outline"
+                      size="sm"
+                      :disabled="jobsStore.running"
+                      @click="openBootstrap(provider.id)"
+                    >
+                      {{ provider.id === 'chocolatey' ? '安装 Chocolatey（UAC）' : '安装 Scoop' }}
+                    </Button>
+                    <span
+                      v-else-if="statusFor(provider.id)?.installed"
+                      class="text-[12px] text-muted"
+                    >
+                      已就绪
+                    </span>
+                    <span
+                      v-else-if="store.loading && statusFor(provider.id) === undefined"
+                      class="text-[12px] text-muted"
+                    >
+                      检测中…
+                    </span>
+                    <span v-else-if="!store.detectionAvailable" class="text-[12px] text-muted">
+                      浏览器预览
+                    </span>
+                    <span v-else class="text-[12px] text-muted">完成检测后可安装</span>
+                  </div>
                 </div>
               </div>
-            </div>
+
+              <div
+                v-if="provider.id === 'daidai'"
+                data-testid="daidai-manifests"
+                class="border-b border-rule py-3"
+              >
+                <p class="text-[12px] text-muted">内置清单</p>
+                <p
+                  v-if="store.manifestsLoading && store.manifests.length === 0"
+                  class="mt-1 text-[12px] leading-relaxed text-muted"
+                  aria-live="polite"
+                >
+                  正在读取内置清单…
+                </p>
+                <p
+                  v-else-if="store.manifests.length === 0"
+                  class="mt-1 text-[12px] leading-relaxed text-muted"
+                >
+                  未找到内置清单。
+                </p>
+                <ul v-else class="mt-1 divide-y divide-rule border-y border-rule">
+                  <li
+                    v-for="manifest in store.manifests"
+                    :key="manifest.id"
+                    class="flex flex-col gap-1 py-2 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div class="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                      <span class="truncate text-[13px] text-ink">{{ manifest.name }}</span>
+                      <span class="font-mono text-[12px] text-muted tabular-nums">
+                        {{ manifest.version }}
+                      </span>
+                    </div>
+                    <div
+                      class="flex flex-wrap items-center gap-x-2 font-mono text-[11px] text-muted"
+                    >
+                      <span>{{ manifest.strategy }}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{{ manifest.scope }}</span>
+                    </div>
+                  </li>
+                </ul>
+                <div v-if="store.manifestWarnings.length > 0" class="mt-2 space-y-1">
+                  <p
+                    v-for="warning in store.manifestWarnings"
+                    :key="warning"
+                    class="text-[12px] leading-relaxed text-warning"
+                    role="alert"
+                  >
+                    {{ warning }}
+                  </p>
+                </div>
+              </div>
+            </template>
           </div>
 
           <div v-if="store.providerErrors.length > 0" class="mt-3 space-y-1">

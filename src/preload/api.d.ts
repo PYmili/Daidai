@@ -1,3 +1,4 @@
+import type { DaidaiManifestList } from '@shared/daidai-ipc'
 import type { EnvironmentScan } from '@shared/environment-scan'
 import type {
   EnvironmentSnapshot,
@@ -41,6 +42,9 @@ export interface DaidaiApi {
   }
   readonly environment: {
     scan(): Promise<Result<EnvironmentScan>>
+  }
+  readonly daidai: {
+    listManifests(): Promise<Result<DaidaiManifestList>>
   }
   readonly manual: {
     get(): Promise<Result<string[]>>

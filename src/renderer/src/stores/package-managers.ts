@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
+import type { DaidaiManifestSummary } from '@shared/daidai-manifest'
 import type {
   EnvironmentScan,
   InstalledSoftware,
@@ -42,6 +43,19 @@ export const usePackageManagersStore = defineStore('package-managers', () => {
   const storageSaving = ref(false)
   const storageError = ref<string | null>(null)
   const storageMessage = ref<string | null>(null)
+  const manifests = ref<DaidaiManifestSummary[]>([])
+  const manifestWarnings = ref<string[]>([])
+  const manifestsLoading = ref(false)
+
+  const manifestsById = computed<Record<string, DaidaiManifestSummary>>(() => {
+    const map: Record<string, DaidaiManifestSummary> = {}
+
+    for (const manifest of manifests.value) {
+      map[manifest.id] = manifest
+    }
+
+    return map
+  })
 
   const statusById = computed<Partial<Record<PackageProviderId, ProviderStatus>>>(() => {
     const map: Partial<Record<PackageProviderId, ProviderStatus>> = {}
@@ -135,6 +149,39 @@ export const usePackageManagersStore = defineStore('package-managers', () => {
       scanWarnings.value = []
     } finally {
       loading.value = false
+    }
+  }
+
+  async function refreshDaidaiManifests(): Promise<void> {
+    const api = window.api?.daidai
+
+    if (api === undefined) {
+      manifests.value = []
+      manifestWarnings.value = []
+      manifestsLoading.value = false
+      return
+    }
+
+    manifestsLoading.value = true
+
+    try {
+      const result = await api.listManifests()
+
+      if (!result.ok) {
+        manifests.value = []
+        manifestWarnings.value = [result.error.message]
+        return
+      }
+
+      manifests.value = [...result.data.manifests]
+      manifestWarnings.value = [...result.data.warnings]
+    } catch (cause) {
+      manifests.value = []
+      manifestWarnings.value = [
+        cause instanceof Error ? cause.message : 'Daidai 内置清单读取失败。'
+      ]
+    } finally {
+      manifestsLoading.value = false
     }
   }
 
@@ -267,6 +314,10 @@ export const usePackageManagersStore = defineStore('package-managers', () => {
     storageSaving,
     storageError,
     storageMessage,
+    manifests,
+    manifestWarnings,
+    manifestsById,
+    manifestsLoading,
     statusById,
     installedByItem,
     installedItemCount,
@@ -275,6 +326,7 @@ export const usePackageManagersStore = defineStore('package-managers', () => {
     isManuallyMarked,
     setPreference,
     refresh,
+    refreshDaidaiManifests,
     setManualInstalled,
     refreshStoragePaths,
     saveStoragePaths,
